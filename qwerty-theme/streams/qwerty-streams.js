@@ -7,7 +7,8 @@
 //
 // The stream answers with an offset after every batch. It is saved in localStorage, so a tab that slept, a
 // phone that backgrounded the page, or a dropped connection asks for exactly what it missed on reconnect, and
-// one event covers all of it. On a server without the stream (404), the element's
+// one event covers all of it. data-qwerty-stream-owner (the signed-in account's ID) keeps each account's
+// offsets apart on a shared browser. On a server without the stream (404), the element's
 // data-qwerty-stream-fallback SSE URL is used instead, with the same event, so nothing else has to change.
 //
 // Protocol: https://github.com/durable-streams/durable-streams/blob/main/PROTOCOL.md (read path only)
@@ -21,24 +22,31 @@
 	// connections, keyed by stream URL
 	var connections = {}
 
+	// storageKey names a saved offset by its account as well as its URL. Every account reads its own stream at
+	// the same URL (/@me/...), so on a browser that two people sign in to, an offset keyed by URL alone would
+	// resume one person's stream from the other's position.
+	function storageKey(connection) {
+		return storagePrefix + (connection.owner ? connection.owner + ":" : "") + connection.url
+	}
+
 	// read and write the saved offset; storage can be missing or throw (private windows), which only costs a resume
-	function loadOffset(url) {
+	function loadOffset(connection) {
 		try {
-			return window.localStorage.getItem(storagePrefix + url) || ""
+			return window.localStorage.getItem(storageKey(connection)) || ""
 		} catch (error) {
 			return ""
 		}
 	}
 
-	function saveOffset(url, offset) {
+	function saveOffset(connection, offset) {
 		try {
-			window.localStorage.setItem(storagePrefix + url, offset)
+			window.localStorage.setItem(storageKey(connection), offset)
 		} catch (error) {}
 	}
 
-	function forgetOffset(url) {
+	function forgetOffset(connection) {
 		try {
-			window.localStorage.removeItem(storagePrefix + url)
+			window.localStorage.removeItem(storageKey(connection))
 		} catch (error) {}
 	}
 
@@ -76,7 +84,7 @@
 
 	// start checks that the stream exists, then opens it. A 404 means an older Emissary: use the fallback.
 	function start(connection) {
-		var offset = loadOffset(connection.url)
+		var offset = loadOffset(connection)
 
 		fetch(streamURL(connection.url, offset || "now"), { method: "GET", credentials: "same-origin", headers: { Accept: "application/json" } })
 			.then(function (response) {
@@ -87,7 +95,7 @@
 
 				// The saved offset is too old (or from another account): start again from the tail, and refresh once
 				if (response.status == 410) {
-					forgetOffset(connection.url)
+					forgetOffset(connection)
 					fire(connection, [])
 					start(connection)
 					return
@@ -103,7 +111,7 @@
 
 				return response.json().then(function (entries) {
 					if (offset && entries.length > 0) fire(connection, entries)
-					if (next) saveOffset(connection.url, next)
+					if (next) saveOffset(connection, next)
 					connection.offset = next || offset
 					open(connection)
 				})
@@ -140,7 +148,7 @@
 			} catch (error) {}
 			if (control.streamNextOffset) {
 				connection.offset = control.streamNextOffset
-				saveOffset(connection.url, control.streamNextOffset)
+				saveOffset(connection, control.streamNextOffset)
 			}
 			heard = true
 			connection.failures = 0
@@ -185,6 +193,7 @@
 
 			var connection = {
 				url: url,
+				owner: element.getAttribute("data-qwerty-stream-owner") || "",
 				eventName: element.getAttribute("data-qwerty-stream-event") || "qwerty:stream",
 				fallbackURL: element.getAttribute("data-qwerty-stream-fallback") || "",
 				offset: "",

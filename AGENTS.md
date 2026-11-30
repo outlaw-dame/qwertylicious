@@ -168,10 +168,11 @@ Every item modal (photo, episode, place, timeline entry, event, and Emissary's N
 
 - **One connection per stream URL, for the whole page.** Any element with `data-qwerty-stream` names a stream, `data-qwerty-stream-event` the window event, and `data-qwerty-stream-fallback` the older SSE route. Elements that htmx swaps in are picked up on `htmx:load`, and a second element naming the same URL adds nothing.
 - **Its own reconnect, never EventSource's.** Emissary closes each SSE connection after about a minute, and EventSource would reopen the same URL with the old offset and replay what was already delivered. The script closes the EventSource on every `error` and reopens it at the newest offset; a connection that never delivered a `control` event backs off from 1s to 30s and re-checks the stream first.
-- **410 means the saved offset is gone** (behind the 200 entries Emissary keeps, or from another account in the same browser). The script forgets it, fires one event so the badge refreshes, and starts again at `now`.
+- **Saved offsets are keyed by account.** Every account reads its own stream at the same URL, so `data-qwerty-stream-owner` carries the signed-in account's ID (`{{.AuthenticatedID.Hex}}`) and the script stores each offset under owner and URL. Keyed by URL alone, a second person signing in to the same browser resumed the first person's stream position.
+- **410 means the saved offset is gone** (behind the 200 entries Emissary keeps, or a log that was deleted and started again). The script forgets it, fires one event so the badge refreshes, and starts again at `now`.
 - **A 404 or 405 means an Emissary without the stream,** and the script follows `data-qwerty-stream-fallback` with a plain EventSource instead, firing the same event. So this package works on both, and the template needs no version check.
 - **Offsets are opaque.** Never parse or compare one in the script; send back exactly what the server returned.
-- **`tests/playwright/streams.spec.mjs` drives it** against `server.mjs`, which serves the stream as Emissary does, per test by cookie: live entries, catching up after missed entries, a dropped offset, the server's periodic reconnect, and the fallback.
+- **`tests/playwright/streams.spec.mjs` drives it** against `server.mjs`, which serves the stream as Emissary does, per test by cookie: live entries, catching up after missed entries, a dropped offset, the server's periodic reconnect, the fallback, and two accounts on one browser. Its fixture replaces `{{.AuthenticatedID.Hex}}` with `?owner=`.
 
 ## Podcast episodes play from one delegated script
 

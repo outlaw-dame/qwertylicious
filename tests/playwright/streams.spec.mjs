@@ -120,3 +120,27 @@ test("an Emissary without the stream falls back to its SSE route", async ({ page
 	await request.get(`/streams/append?id=${id}&count=1`)
 	await expect(badge(page)).toHaveAttribute("data-count", "1")
 })
+
+test("a second account on the same browser does not resume from the first account's offset", async ({ context, request }, testInfo) => {
+	const first = newStream(testInfo)
+	const second = newStream(testInfo)
+
+	// The first account reads three entries, so the browser saves its offset
+	await request.get(`/streams/append?id=${first}&count=3`)
+	const one = await context.newPage()
+	await one.goto(`/streams?id=${first}&owner=account-a`)
+	await connected(request, first)
+	await one.close()
+	await connected(request, first, 0)
+
+	// The second account's stream is at the same URL, and empty
+	const two = await context.newPage()
+	await two.goto(`/streams?id=${second}&owner=account-b`)
+	await connected(request, second)
+
+	// It starts at its own tail: no offset borrowed from the first account, and no refresh
+	const { reads } = await stats(request, second)
+	expect(reads[0]).toContain("offset=now")
+	expect(reads.join(" ")).not.toContain("offset=00000000000000000003")
+	await expect(badge(two)).toHaveAttribute("data-count", "0")
+})

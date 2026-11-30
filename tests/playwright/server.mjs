@@ -891,7 +891,11 @@ function streamRoute(request, response, path, query) {
 	if (path == "/streams") {
 		const id = query.get("id")
 		streamState(id)
-		const markup = read(join(qwerty, "qwerty-theme/navigation-desktop.html")).match(/<div data-qwerty-stream[\s\S]*?<\/script>/)[0]
+		// ?owner= stands in for the signed-in account, which Emissary writes into data-qwerty-stream-owner
+		const owner = (query.get("owner") || "account-a").replace(/[^a-z0-9-]/gi, "")
+		const markup = read(join(qwerty, "qwerty-theme/navigation-desktop.html"))
+			.match(/<div data-qwerty-stream[\s\S]*?<\/script>/)[0]
+			.replace("{{.AuthenticatedID.Hex}}", owner)
 		response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store", "Set-Cookie": `stream=${id}; Path=/` })
 		response.end(page(`<span id="nav-notifications-badge" data-count="0"></span>${markup}`))
 		return true
