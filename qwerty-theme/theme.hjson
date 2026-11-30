@@ -82,6 +82,10 @@
 		podcast: {
 			content-type:"text/javascript"
 		}
+		// Resumable live updates from Emissary's durable streams: the Notifications badge (navigation-desktop.html)
+		streams: {
+			content-type:"text/javascript"
+		}
 	}
 	startupTasks: [
 		{label:"Website Name, Logo and Colors", description:"Set some basic info about this domain, and choose its colors and navigation.", href:"/startup/domain", value:"/admin/domain"}

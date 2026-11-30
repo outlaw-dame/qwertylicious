@@ -826,9 +826,177 @@ const routes = {
 	"/.themes/qwerty-theme/carousel": () => ["text/javascript", concat(join(qwerty, "qwerty-theme/carousel"))],
 	"/.themes/qwerty-theme/podcast": () => ["text/javascript", concat(join(qwerty, "qwerty-theme/podcast"))],
 	"/.themes/qwerty-theme/maps": () => ["text/javascript", concat(join(qwerty, "qwerty-theme/maps"))],
+	"/.themes/qwerty-theme/streams": () => ["text/javascript", concat(join(qwerty, "qwerty-theme/streams"))],
 	"/handle": () => ["text/html", page(profileUsername())],
 	...Object.fromEntries(articles.map((article) => [`/${article.token}`, () => ["text/html", `<h1>${article.title}</h1>`]])),
 	...Object.fromEntries(essays.map((essay) => [`/${essay.token}`, () => ["text/html", `<h1>${essay.title}</h1>`]])),
+}
+
+/******************************************
+ * Durable streams (streams.spec.mjs)
+ *
+ * The notification stream as Emissary's /@me/streams/notifications serves it: catch-up reads and SSE, offsets of
+ * 20 digits, 410 for an offset that retention dropped, and the older /@me/sse/notifications route for the
+ * fallback. Each test names its own stream in a cookie, so tests running at once never share one.
+ ******************************************/
+
+const streamStates = new Map()
+
+// streamState returns the test's stream, made on first use
+function streamState(id) {
+	if (!streamStates.has(id)) {
+		streamStates.set(id, { seq: 0, entries: [], retain: 0, legacy: false, lifetime: 55000, live: new Set(), legacyLive: new Set(), badge: 0, reads: [] })
+	}
+	return streamStates.get(id)
+}
+
+// streamID reads the test's stream from its cookie
+function streamID(request) {
+	const match = (request.headers.cookie || "").match(/(?:^|;\s*)stream=([^;]+)/)
+	return match ? match[1] : ""
+}
+
+const formatOffset = (sequence) => String(sequence).padStart(20, "0")
+
+// streamBatch is everything after `after`, as a JSON array
+function streamBatch(state, after) {
+	return JSON.stringify(state.entries.filter((entry) => entry.seq > after))
+}
+
+// streamAppend adds entries and sends them to every live reader
+function streamAppend(state, count) {
+	for (let index = 0; index < count; index++) {
+		state.seq++
+		state.entries.push({ seq: state.seq, notificationId: state.seq.toString(16).padStart(24, "0"), type: "REPLY" })
+	}
+	if (state.retain > 0) {
+		state.entries = state.entries.slice(-state.retain)
+	}
+	for (const reader of state.live) {
+		const fresh = state.entries.filter((entry) => entry.seq > reader.after)
+		if (fresh.length > 0) {
+			reader.response.write(`event: data\ndata: ${JSON.stringify(fresh)}\n\n`)
+			reader.after = state.seq
+			reader.response.write(`event: control\ndata: ${JSON.stringify({ streamNextOffset: formatOffset(state.seq), streamCursor: "1", upToDate: true })}\n\n`)
+		}
+	}
+	for (const response of state.legacyLive) {
+		response.write("data: notification\n\n")
+	}
+}
+
+function streamRoute(request, response, path, query) {
+
+	// The fixture page: the Notifications badge, taken from navigation-desktop.html itself
+	if (path == "/streams") {
+		const id = query.get("id")
+		streamState(id)
+		const markup = read(join(qwerty, "qwerty-theme/navigation-desktop.html")).match(/<div data-qwerty-stream[\s\S]*?<\/script>/)[0]
+		response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store", "Set-Cookie": `stream=${id}; Path=/` })
+		response.end(page(`<span id="nav-notifications-badge" data-count="0"></span>${markup}`))
+		return true
+	}
+
+	// The test's controls: append entries, change settings, read what the server saw
+	if (path == "/streams/append") {
+		streamAppend(streamState(query.get("id")), Number(query.get("count") || 1))
+		response.writeHead(204)
+		response.end()
+		return true
+	}
+
+	if (path == "/streams/config") {
+		const state = streamState(query.get("id"))
+		if (query.has("legacy")) state.legacy = query.get("legacy") == "1"
+		if (query.has("retain")) state.retain = Number(query.get("retain"))
+		if (query.has("lifetime")) state.lifetime = Number(query.get("lifetime"))
+		response.writeHead(204)
+		response.end()
+		return true
+	}
+
+	if (path == "/streams/stats") {
+		const state = streamState(query.get("id"))
+		response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
+		response.end(JSON.stringify({ badge: state.badge, reads: state.reads, live: state.live.size, legacyLive: state.legacyLive.size, seq: state.seq }))
+		return true
+	}
+
+	// The badge the stream's event refreshes
+	if (path == "/@me/notifications/badge") {
+		const state = streamState(streamID(request))
+		state.badge++
+		response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" })
+		response.end(`<span id="nav-notifications-badge" data-count="${state.badge}"></span>`)
+		return true
+	}
+
+	// The older Emissary's plain SSE route
+	if (path == "/@me/sse/notifications") {
+		const state = streamState(streamID(request))
+		response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" })
+		response.write(": open\n\n")
+		state.legacyLive.add(response)
+		request.on("close", () => state.legacyLive.delete(response))
+		return true
+	}
+
+	if (path != "/@me/streams/notifications") {
+		return false
+	}
+
+	const state = streamState(streamID(request))
+	const offset = query.get("offset") || "-1"
+	const live = query.get("live") || ""
+	state.reads.push(`offset=${offset}${live ? "&live=" + live : ""}`)
+
+	// An Emissary without the stream
+	if (state.legacy) {
+		response.writeHead(404)
+		response.end("not found")
+		return true
+	}
+
+	let after = 0
+
+	if (offset == "now") {
+		after = state.seq
+	} else if (/^\d{20}$/.test(offset)) {
+		after = Number(offset)
+	} else if (offset != "-1") {
+		response.writeHead(400)
+		response.end("bad offset")
+		return true
+	}
+
+	const earliest = state.entries.length > 0 ? state.entries[0].seq : 0
+
+	if (after > state.seq || (earliest > 0 && after + 1 < earliest)) {
+		response.writeHead(410, { "Cache-Control": "no-store" })
+		response.end("gone")
+		return true
+	}
+
+	if (live == "sse") {
+		response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" })
+		const batch = JSON.parse(streamBatch(state, after))
+		if (batch.length > 0) {
+			response.write(`event: data\ndata: ${JSON.stringify(batch)}\n\n`)
+		}
+		response.write(`event: control\ndata: ${JSON.stringify({ streamNextOffset: formatOffset(state.seq), streamCursor: "1", upToDate: true })}\n\n`)
+		const reader = { response, after: state.seq }
+		state.live.add(reader)
+		const timer = setTimeout(() => response.end(), state.lifetime)
+		request.on("close", () => {
+			clearTimeout(timer)
+			state.live.delete(reader)
+		})
+		return true
+	}
+
+	response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Stream-Next-Offset": formatOffset(state.seq), "Stream-Up-To-Date": "true" })
+	response.end(offset == "now" ? "[]" : streamBatch(state, after))
+	return true
 }
 
 createServer(async (request, response) => {
@@ -842,6 +1010,11 @@ createServer(async (request, response) => {
 
 	// The list spec's Save
 	if (await listRoute(request, response, path)) {
+		return
+	}
+
+	// The durable notification stream, its fallback, and the streams spec's controls
+	if (streamRoute(request, response, path, url.searchParams)) {
 		return
 	}
 

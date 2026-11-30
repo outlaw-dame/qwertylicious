@@ -76,16 +76,20 @@
 	</div>
 
 	{{- if .IsAuthenticated -}}
-		<!-- Refreshes the Notifications badge. RULE: outside .top, whose spacing rule needs adjacent nav items. -->
-		<div hx-ext="sse" sse-connect="/@me/sse/notifications" style="display:none;">
+		<!-- Refreshes the Notifications badge. RULE: outside .top, whose spacing rule needs adjacent nav items.
+		     The streams bundle follows Emissary's durable notification stream, resuming from the last offset it saw,
+		     so a tab that slept or lost its connection still refreshes; on an older Emissary it falls back to the SSE
+		     route. Either way it fires qwerty:notifications on window. -->
+		<div data-qwerty-stream="/@me/streams/notifications" data-qwerty-stream-fallback="/@me/sse/notifications" data-qwerty-stream-event="qwerty:notifications" style="display:none;">
 			<div
 				hx-get="/@me/notifications/badge"
-				hx-trigger="sse:message, refreshSidebar from:window"
+				hx-trigger="qwerty:notifications from:window, refreshSidebar from:window"
 				hx-target="#nav-notifications-badge"
 				hx-swap="outerHTML"
 				hx-push-url="false">
 			</div>
 		</div>
+		<script src="/.themes/qwerty-theme/streams" defer></script>
 	{{- end -}}
 </nav>
 
