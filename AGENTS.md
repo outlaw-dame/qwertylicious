@@ -314,6 +314,16 @@ An Article's `content.format` is `EDITORJS` (the Visual Editor, and the default)
 - **The Visual Editor starts empty on a blank `content.raw`,** which is what an Article just switched to it holds; `JSON.parse("")` would stop EditorJS from starting.
 - **The color picker is registered as `ColorPickerKeepingBreaks`, and that is what keeps a pasted line break.** EditorJS cleans a paste with only its inline tools' rules, and none of the others allows `<br>`, so a plain `ColorPicker.default` drops every pasted line break with no error (emissary-specs BUG-326). Emissary's `stream-article-editorjs` editor carries the same subclass, and `tests/playwright/editorjs.spec.mjs` pastes into both.
 
+## An Article's Paywall splits it into a free part and a part for subscribers
+
+Every Article is free unless its author adds a Paywall: the Visual Editor's Paywall block, or a line holding only `<!-- paywall -->` in Markdown and HTML (the edit page says so under those editors). `edit-content` runs with `paywall: true`, so Emissary stores everything above the marker in `content` (what every channel publishes) and everything below it in `contentRestricted`, which no feed, federated post, Mastodon status, or preview reads. Without the Emissary build that adds the option, the template does not load, so Emissary deploys first.
+
+- **Who reads the paid part is the collection's `subscriber` role.** Its `paid-access` action (Article collections only; the editor's Paid Access button opens it) sets the Circles, and `shareWithChildren` copies the role to every Article. `view-premium` names it. Until it is saved, only the author reads a paid part. A reader whose subscription ended keeps what was published while they paid (Emissary's `PrivilegePeriod`).
+- **The page asks Emissary, never decides.** `article-body.html` shows `.ContentHTML`, then `.RestrictedContentHTML "view-premium"`, which returns nothing to a reader who cannot run that action, so `view-subscribe` draws in its place. Never print `contentRestricted` any other way.
+- **Editors load `.ContentEditable`,** the free part, the marker, and the paid part joined into one document, so a save splits it again. `.ContentRaw` holds the free part alone, and an editor that loaded it would lose the paid part on its next save.
+- **Changing an Article's format changes both halves.** `properties` copies both rendered halves on a switch to HTML, and clears both otherwise.
+- **Emissary's own goldens pin this repository.** `tests/testdata/qwertylicious*.golden.json` in Emissary must be regenerated (`go test ./tests -update` with this repository beside it) when this lands.
+
 ## The Article's stylesheet styles its two pages differently
 
 `qwerty-article/view.html` and `edit.html` both link `/.templates/qwerty-article/stylesheet`, but its `#article > …` rules match only the public page; the edit card is `#article-editor`. Shared spacing lives in utility classes. The edit card is `overflow: visible` (`edit.css`) so EditorJS's popovers are not cut off.

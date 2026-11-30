@@ -62,6 +62,11 @@
 			label: Viewer
 			description: Can see this collection and the Articles in it
 		}
+		// Set by paid-access, and copied to every Article (shareWithChildren), whose view-premium reads it
+		subscriber: {
+			label: Subscriber
+			description: Can read the part of each Article below its Paywall
+		}
 	}
 
 	actions: {
@@ -539,6 +544,23 @@
 						]}
 					]}
 					{do:"save", comment:"Sharing updated"}
+				]}
+				{do:"refresh-page"}
+			]
+		}
+
+		// Paid Access: which Circles read the part of each Article below its Paywall.  The choice reaches every Article
+		// through shareWithChildren.  Until it is saved, only the author can read a paid part.
+		paid-access: {
+			roles: ["author"]
+			steps: [
+				// RULE: only Article collections hold Articles, and only Articles have a Paywall
+				{do:"if", condition:"{{in (.Data `layout`) `gallery` `map` `timeline` `calendar` `podcast` `notes` `about`}}", then:[
+					{do:"halt"}
+				]}
+				{do:"as-modal", steps: [
+					{do:"set-circle-sharing", role:"subscriber", title:"Who Can Read Paid Articles?", message:"Members of these Circles can read the part of each Article below its Paywall. An Article without a Paywall stays free for everyone who can see this collection."}
+					{do:"save", comment:"Paid access updated"}
 				]}
 				{do:"refresh-page"}
 			]

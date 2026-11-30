@@ -786,9 +786,11 @@ function page(body) {
 	return read(join(here, "fixtures/shell.html")).replace("${HTMX_CONFIG}", meta ? meta[0] : "").replace("${BODY}", body)
 }
 
-// visualEditor renders an EditorJS editor template for a new Article, whose content.raw is empty
+// visualEditor renders an EditorJS editor template for a new Article, whose content is empty.
+// qwerty-article's editor reads ContentEditable (the whole piece, Paywall included); Emissary's reads ContentRaw.
 function visualEditor(file) {
 	return stripComments(read(file))
+		.replaceAll("{{.ContentEditable}}", "")
 		.replaceAll("{{.ContentRaw}}", "")
 		.replaceAll("{{.StreamID}}", "6ad24ab9c00dfca0c02cd460")
 }

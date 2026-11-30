@@ -45,3 +45,18 @@ for (const [name, path] of editors) {
 		})
 	})
 }
+
+// The Paywall block: in qwerty-article's toolbox, and saved as a block of type "paywall" that Emissary splits at
+test("qwertylicious visual editor saves a Paywall block between the free and paid parts", async ({ page }) => {
+	await openEditor(page, "/editorjs")
+
+	const types = await page.evaluate(async () => {
+		await window.editor.blocks.insert("paragraph", { text: "Free" }, {}, 0, true, true)
+		await window.editor.blocks.insert("paywall", {}, {}, 1)
+		await window.editor.blocks.insert("paragraph", { text: "Paid" }, {}, 2)
+		return (await window.editor.save()).blocks.map((block) => block.type)
+	})
+
+	expect(types).toEqual(["paragraph", "paywall", "paragraph"])
+	await expect(page.locator("#content-editor .qwerty-paywall-block")).toHaveAttribute("role", "separator")
+})

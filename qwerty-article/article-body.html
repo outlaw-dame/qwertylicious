@@ -1,0 +1,14 @@
+{{- /* The article's text: the free part every reader sees, then the part below the Paywall for subscribers.
+       RestrictedContentHTML returns nothing to a reader who cannot run view-premium, so the check is Emissary's,
+       not this file's.  An article with no Paywall is all free part. */ -}}
+<div id="article-content" class="e-content">
+	{{- .ContentHTML -}}
+
+	{{- if .HasRestrictedContent -}}
+		{{- with .RestrictedContentHTML "view-premium" -}}
+			<div id="article-paid-content" class="qwerty-paid-content">{{- . -}}</div>
+		{{- else -}}
+			{{- template "view-subscribe" . -}}
+		{{- end -}}
+	{{- end -}}
+</div>

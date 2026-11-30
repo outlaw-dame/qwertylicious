@@ -52,3 +52,24 @@ align-items: center;
 	}
 }
 
+
+/* The Visual Editor's Paywall block: a labelled rule between the free part and the part for subscribers */
+#article-editor .qwerty-paywall-block {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin: 24px 0;
+	color: var(--gray60);
+	font-size: 14px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	user-select: none;
+
+	&::before,
+	&::after {
+		content: "";
+		flex: 1;
+		border-top: 2px dashed var(--gray30);
+	}
+}
