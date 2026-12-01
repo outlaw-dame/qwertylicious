@@ -44,6 +44,10 @@
 			description:"Visible to all people with permissions"
 		}
 	}
+	// The action whose roles read the part below an Article's Paywall.  Emissary uses it outside the page too: an email
+	// Follower who holds one of those roles gets the whole Article in the new-post email, and everyone else the free part
+	paywallAction: "view-premium"
+
 	roles: {
 		viewer: {
 			label:"Viewer"
