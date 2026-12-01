@@ -197,6 +197,16 @@
 		}
 	}
 
+	// RULE: a stream is opened only on this server's own stream routes, and only a qwerty: event is fired.  The
+	// markup is the server's, but any element carrying these attributes would otherwise choose what this script
+	// connects to and which window event it fires (refreshPage, closeModal), so both are checked here too.
+	var streamPath = /^\/@[^\/?#]+\/(streams|sse)\/[A-Za-z0-9_-]+$/
+	var streamEvent = /^qwerty:[a-z][a-z0-9-]*$/
+
+	function isStreamPath(value) {
+		return streamPath.test(value || "")
+	}
+
 	// connect starts one connection per stream URL named on the page
 	function connect(root) {
 		root = root || document
@@ -206,15 +216,21 @@
 		for (var index = 0; index < elements.length; index++) {
 			var element = elements[index]
 			var url = element.getAttribute("data-qwerty-stream")
-			if (!url || connections[url]) continue
+			if (!isStreamPath(url) || connections[url]) continue
+
+			var eventName = element.getAttribute("data-qwerty-stream-event") || "qwerty:stream"
+			var fallbackURL = element.getAttribute("data-qwerty-stream-fallback") || ""
+
+			if (!streamEvent.test(eventName)) eventName = "qwerty:stream"
+			if (!isStreamPath(fallbackURL)) fallbackURL = ""
 
 			var connection = {
 				url: url,
 				owner: element.getAttribute("data-qwerty-stream-owner") || "",
 				resume: element.getAttribute("data-qwerty-stream-resume") != "false",
 				stopped: false,
-				eventName: element.getAttribute("data-qwerty-stream-event") || "qwerty:stream",
-				fallbackURL: element.getAttribute("data-qwerty-stream-fallback") || "",
+				eventName: eventName,
+				fallbackURL: fallbackURL,
 				offset: "",
 				failures: 0,
 				timer: null,
