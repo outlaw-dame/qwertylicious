@@ -441,6 +441,7 @@ A writer, journalist, creator, or organization (Emissary's `.IsPublication`) kee
 - **Subscribe is free.** The modal's Subscribe opens Emissary's follow intent for a signed-in visitor (`/@me/intent/follow?object=`) and the publication's own page for anyone else, whose page offers paying as an Upgrade. A recommended account's address goes only into an `href`.
 - **Opting out lives in Publish.** `allowRecommend` (Emissary's inverse of `noRecommend`) sits beside `isDiscoverable`, which now reads as directories, suggestions, and other people's Collections only. "Recommending you" (in the Recommends tab, for every account) lists the lists that include this User, with Remove me and, for a publication, Recommend back. Someone who removed themselves can never be added to that list again; the confirm says so.
 - **Its styles are the theme's** (`.recommends-*` in `qwerty-theme/stylesheet/03-app.css`), because the modal and the settings page do not load `qwerty-outbox`'s bundle.
+- **`tests/playwright/recommends.spec.mjs` checks the posts and the box:** a new order posts only the rows' ids, in screen order; a row's Save posts only its own id and note; and the opted-out box has a background and no border. `fixtures/recommends.html` copies the rendered list, so a change to `settings-recommends-list.html` needs the same change there.
 - **It needs the Emissary build with Recommends** (outlaw-dame/emissary#20): an older server fails `qwerty-outbox` at load on the unknown steps.
 
 ## Follow is Emissary's modal, from `base-outbox`

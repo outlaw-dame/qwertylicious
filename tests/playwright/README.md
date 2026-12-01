@@ -47,6 +47,9 @@ npx playwright show-report        # the HTML report of the last run
 | `/lists` | A gallery's hashtag list from JSON, for the picker spec; a gallery with none set lists `travel` and `food` |
 | `/list` | The `list` widget's fixture inside a form; its POST answers with every value it received, by name, in the order posted |
 | `/tabs` | A two-tab form, General and Hashtags, as `layout-tabs` draws one |
+| `/recommends` | A publication's Recommends list in Settings, from `fixtures/recommends.html`: two rows and one that opted out |
+| `/@me/recommends-sort`, `-update`, `-delete` | The list's changes: each keeps what it posted, by name and in order, under the test's `recommends` cookie, and answers with nothing to swap |
+| `/recommends/posts` | What the test's list posted since it last asked, then forgets it |
 | `/seed`, `/posts/{id}` | A post stored from JSON, and a post's files in rank order, for the photo spec |
 | `/editorjs` | `qwerty-article/edit-content-editorjs.html` for a new Article, read from the template itself |
 | `/editorjs-emissary` | Emissary's `stream-article-editorjs/editor.html`, the same way |

@@ -795,6 +795,16 @@ function visualEditor(file) {
 		.replaceAll("{{.StreamID}}", "6ad24ab9c00dfca0c02cd460")
 }
 
+// recommendsPosts holds what the Recommends list posted since the spec last read it, for each test by its "recommends" cookie,
+// so tests running at once never read each other's posts
+const recommendsPosts = new Map()
+
+// recommendsTest reads the test's name for its posts from its cookie
+function recommendsTest(request) {
+	const match = (request.headers.cookie || "").match(/(?:^|;\s*)recommends=([^;]+)/)
+	return match ? match[1] : ""
+}
+
 const routes = {
 	"/healthz": () => ["text/plain", "ok"],
 	"/css": () => ["text/css", [
@@ -814,6 +824,7 @@ const routes = {
 	"/podcast-list": () => ["text/html", page(read(join(here, "fixtures/podcast-list.html")).replace("${DATE}", dateCell()))],
 	"/list": () => ["text/html", page(read(join(here, "fixtures/list.html")))],
 	"/tabs": () => ["text/html", page(read(join(here, "fixtures/tabs.html")))],
+	"/recommends": () => ["text/html", page(read(join(here, "fixtures/recommends.html")))],
 	"/editorjs": () => ["text/html", page(visualEditor(join(qwerty, "qwerty-article/edit-content-editorjs.html")))],
 	"/editorjs-emissary": () => ["text/html", page(visualEditor(join(templates, "stream-article-editorjs/editor.html")))],
 	"/@author": () => ["text/html", page(`<div hx-target="main" hx-swap="innerHTML"><main>${profileArticles()}</main></div>`)],
@@ -1084,6 +1095,27 @@ createServer(async (request, response) => {
 		request.resume()
 		response.writeHead(303, { "Location": `/${save[1]}/modal` })
 		return response.end()
+	}
+
+	// The Recommends settings list: each change keeps what it posted, by name and in order, and answers with nothing to swap
+	const recommends = path.match(/^\/@me\/recommends-(sort|update|delete)$/)
+	if (recommends && request.method == "POST") {
+		const posted = {}
+		for (const [name, value] of (await formData(request)).entries()) {
+			posted[name] = [...(posted[name] || []), value]
+		}
+		const key = recommendsTest(request)
+		recommendsPosts.set(key, [...(recommendsPosts.get(key) || []), { action: recommends[1], posted }])
+		response.writeHead(200, { "HX-Reswap": "none" })
+		return response.end()
+	}
+
+	if (path == "/recommends/posts") {
+		const key = recommendsTest(request)
+		const body = JSON.stringify(recommendsPosts.get(key) || [])
+		recommendsPosts.delete(key)
+		response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
+		return response.end(body)
 	}
 
 	// Posting a new order answers as Emissary's sort step does, with nothing to swap
