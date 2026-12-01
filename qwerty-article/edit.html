@@ -11,11 +11,13 @@
 		<div class="flex-row flex-align-center flex-justify-end padding">
 			{{- if eq .StateID "published" -}}
 				<button hx-get="/{{.StreamID}}/properties" class="button turboclick">Properties</button>
+				<button hx-get="/{{.ParentID}}/paid-access" class="button turboclick" hx-push-url="false">{{icon "lock"}} Paid Access</button>
 				<button hx-get="/{{.StreamID}}/unpublish" class="button turboclick">{{icon "check"}} Published</button>
 				<button class="button success" hx-on:click="save()">{{icon "device-floppy"}} Save Changes</button>
 			{{- else -}}
 				<button class="button" hx-on:click="save()">{{icon "device-floppy"}} Save</button>
 				<button hx-get="/{{.StreamID}}/properties" class="button turboclick">Properties</button>
+				<button hx-get="/{{.ParentID}}/paid-access" class="button turboclick" hx-push-url="false">{{icon "lock"}} Paid Access</button>
 				<button hx-on:click="publish()" class="button action">Publish</button>
 			{{- end -}}
 		</div>
@@ -34,6 +36,11 @@
 
 		<div class="padding reading-column">
 			{{- template "edit-content" . -}}
+
+			<!-- The Visual Editor has a Paywall block in its + menu; the text formats mark the same place with a line -->
+			{{- if in .ContentFormat `MARKDOWN` `HTML` -}}
+				<p class="text-sm text-gray margin-top-sm">To keep the rest of this article for subscribers, put <code>&lt;!-- paywall --&gt;</code> on a line of its own. Everything above it is free.</p>
+			{{- end -}}
 		</div>
 
 		<div 

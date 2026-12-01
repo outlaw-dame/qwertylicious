@@ -62,6 +62,11 @@
 			label: Viewer
 			description: Can see this collection and the Articles in it
 		}
+		// Set by paid-access, and copied to every Article (shareWithChildren), whose view-premium reads it
+		subscriber: {
+			label: Subscriber
+			description: Can read the part of each Article below its Paywall
+		}
 	}
 
 	actions: {
@@ -541,6 +546,23 @@
 					{do:"save", comment:"Sharing updated"}
 				]}
 				{do:"refresh-page"}
+			]
+		}
+
+		// Paid Access: which Circles read the part of each Article below its Paywall.  The choice reaches every Article
+		// through shareWithChildren.  Until it is saved, only the author can read a paid part.
+		paid-access: {
+			roles: ["author"]
+			steps: [
+				// RULE: only Article collections hold Articles, and only Articles have a Paywall.  The same list as
+				// settings-articles' guard: every format the settings switch does not send to settings-articles.
+				{do:"require", condition:"{{not (in (.Data `layout`) `notes` `about` `podcast` `gallery` `map` `calendar` `timeline`)}}"}
+				// RULE: no refresh-page.  This modal opens from the Article editor, which reloads itself on
+				// refreshPage and would throw away unsaved text; nothing on the editor shows this setting.
+				{do:"as-modal", steps: [
+					{do:"set-circle-sharing", role:"subscriber", title:"Who Can Read Paid Articles?", message:"Members of these Circles can read the part of each Article below its Paywall. An Article without a Paywall stays free for everyone who can see this collection."}
+					{do:"save", comment:"Paid access updated"}
+				]}
 			]
 		}
 

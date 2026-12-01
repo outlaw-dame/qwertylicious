@@ -1,5 +1,6 @@
 <!-- The Visual Editor (EditorJS), for an Article whose format is EDITORJS. It defines _save(), which edit-content.html calls -->
-<article id="content-editor" data-content="{{.ContentRaw}}"></article>
+<!-- ContentEditable is the whole piece: the preview, the Paywall block, and the paid part below it -->
+<article id="content-editor" data-content="{{.ContentEditable}}"></article>
 
 <script src="https://cdn.jsdelivr.net/npm/@editorjs/editorjs@latest" script="on load startArticleEditor()"></script>
 <script src="https://cdn.jsdelivr.net/npm/@editorjs/paragraph@latest" script="on load startArticleEditor()"></script>
@@ -31,6 +32,30 @@
 		class ColorPickerKeepingBreaks extends window.ColorPicker.default {
 			static get sanitize() {
 				return { br: {}, ...super.sanitize }
+			}
+		}
+
+		// The Paywall block: everything above it is the free preview, everything below it is for paying readers.
+		// Emissary splits the article here when it saves (edit-content's paywall option), so the block saves no data.
+		class Paywall {
+			static get toolbox() {
+				return {
+					title: "Paywall",
+					icon: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'
+				}
+			}
+
+			render() {
+				var element = document.createElement("div")
+				element.className = "qwerty-paywall-block"
+				element.setAttribute("role", "separator")
+				element.setAttribute("aria-label", "Paywall: subscribers only below this line")
+				element.textContent = "Subscribers only below this line"
+				return element
+			}
+
+			save() {
+				return {}
 			}
 		}
 
@@ -91,6 +116,9 @@
 				},
 				ColorPicker: {
 					class: ColorPickerKeepingBreaks,
+				},
+				paywall: {
+					class: Paywall,
 				}
 			},
 		})

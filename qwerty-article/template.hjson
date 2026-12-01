@@ -47,7 +47,12 @@
 	roles: {
 		viewer: {
 			label:"Viewer"
-			description:"Can read full content of this article."
+			description:"Can open this article and read its free part, which is all of it when it has no Paywall."
+		}
+		// Set on the collection (its Paid Access), and copied to every Article through shareWithChildren
+		subscriber: {
+			label:"Subscriber"
+			description:"Can read the part of this article below its Paywall."
 		}
 	}
 	actions: {
@@ -72,11 +77,13 @@
 			]
 		}
 
-		// A permission that view.html reads through .UserCan, and a URL that draws the same page
+		// Who reads the part below the Paywall: view.html asks for it with .RestrictedContentHTML "view-premium",
+		// which returns nothing to anyone else.  A reader whose subscription has ended keeps what was published
+		// while they paid (Emissary's PrivilegePeriod).  Also a URL that draws the same page.
 		view-premium: {
 			roles: ["author"]
 			stateRoles: {
-				published: ["viewer"]
+				published: ["subscriber"]
 			}
 			steps:[
 				{do:"view-html", file:"view"}
@@ -101,10 +108,11 @@
 		edit-content: {
 			roles: ["author"]
 			steps: [
+				// paywall: everything above the Paywall block (or a "<!-- paywall -->" line) is the free part; the rest is for subscribers
 				{do:"switch", expression:"{{.ContentFormat}}", cases:{
-					MARKDOWN: {do:"edit-content", format:"MARKDOWN"}
-					HTML: {do:"edit-content", format:"HTML"}
-				}, default:{do:"edit-content", format:"EDITORJS"}}
+					MARKDOWN: {do:"edit-content", format:"MARKDOWN", paywall:true}
+					HTML: {do:"edit-content", format:"HTML", paywall:true}
+				}, default:{do:"edit-content", format:"EDITORJS", paywall:true}}
 				{do:"process-content", add-links:false, remove-html:false}
 				{do:"save"}
 			]
@@ -262,12 +270,13 @@
 							}
 						}
 					]}
-					// RULE: a new format starts empty, except HTML, which starts from the rendered text (see AGENTS.md)
+					// RULE: a new format starts empty, except HTML, which starts from the rendered text (see AGENTS.md).
+					// Both halves of a paywalled article change together, so the paid part is never left in the old format.
 					{do:"if", condition:"{{$format := `EDITORJS`}}{{if in .ContentFormat `MARKDOWN` `HTML`}}{{$format = .ContentFormat}}{{end}}{{ne $format (.GetString `previousFormat`)}}", then:[
 						{do:"if", condition:"{{eq .ContentFormat `HTML`}}", then:[
-							{do:"set-data", values:{"content.raw":"{{.ContentHTML}}"}}
+							{do:"set-data", values:{"content.raw":"{{.ContentHTML}}", "contentRestricted.raw":"{{.RestrictedContentHTML `view-premium`}}", "contentRestricted.format":"HTML"}}
 						], else:[
-							{do:"set-data", values:{"content.raw":"", "content.html":""}}
+							{do:"set-data", values:{"content.raw":"", "content.html":"", "contentRestricted.raw":"", "contentRestricted.html":"", "contentRestricted.format":""}}
 						]}
 						{do:"refresh-page"}
 					]}

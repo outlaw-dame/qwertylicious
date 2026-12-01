@@ -23,15 +23,11 @@
 
 				{{- if eq (.QueryParam "tab") "replies" -}}
 					{{- template "replies-panel" . -}}
-
-				{{- else if .UserCan "view-premium" -}}
-					<div id="article-content" class="e-content">{{- .ContentHTML -}}</div>
-
 				{{- else -}}
-					{{- template "view-subscribe" . -}}
+					{{- template "article-body" . -}}
 				{{- end -}}
 			{{- else -}}
-				<div id="article-content" class="e-content">{{- .ContentHTML -}}</div>
+				{{- template "article-body" . -}}
 			{{- end -}}
 
 		</article>
