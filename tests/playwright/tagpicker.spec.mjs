@@ -3,6 +3,7 @@
 // saved post and through the gallery's add before the Save, and keeps what each Save posts. Each test runs in
 // Chromium and WebKit, light and dark.
 import { test, expect } from "@playwright/test"
+import { modalSettled } from "./helpers.mjs"
 
 // hex24 mints a collection id for each test, so tests running at once never share a post or a list
 const hex24 = () => Array.from({ length: 24 }, () => Math.floor(Math.random() * 16).toString(16)).join("")
@@ -17,7 +18,7 @@ const settled = (page) => expect(page.locator(".htmx-settling")).toHaveCount(0)
 // openModal waits for the Modal behavior to finish opening
 async function openModal(page) {
 	await expect(page.locator("#modal.ready")).toBeVisible()
-	await page.waitForTimeout(400)
+	await modalSettled(page)
 }
 
 // openEditor opens a collection's only post in its modal, then its editor

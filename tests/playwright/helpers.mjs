@@ -14,6 +14,18 @@ export async function rgba(locator, property = "background-color") {
 	}, property)
 }
 
+// modalSettled waits for the Modal behavior to mark the modal ready, then for every transition and animation inside it
+// to finish, so a spec reads the modal as it rests and never mid-fade.  A fixed sleep did this until 2026-12-01, and under
+// load WebKit started the 200ms fades late enough that the backdrop was read at 56% of the way to its color.  An endless
+// animation, such as a spinner, has no end to wait for, so it is skipped.
+export async function modalSettled(page) {
+	await page.locator("#modal.ready").waitFor()
+	await page.locator("#modal").evaluate(async (modal) => {
+		const finite = modal.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+		await Promise.all(finite.map((animation) => animation.finished.catch(() => {})))
+	})
+}
+
 // luminance is a color's perceived brightness, 0 to 255
 export function luminance([r, g, b]) {
 	return 0.2126 * r + 0.7152 * g + 0.0722 * b
