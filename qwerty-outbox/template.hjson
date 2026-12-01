@@ -281,6 +281,7 @@
 						children:[
 							{type:"toggle", path:"isPublic", options:{text:"Make My Profile Public (visible to people)"}}
 							{type:"toggle", path:"isIndexable", options:{text:"Make My Profile Indexable (include in search results)"}}
+							{type:"toggle", path:"isDiscoverable", options:{text:"Feature and Recommend My Profile (directories, suggestions, and other people's Collections)"}}
 						]}
 					}
 				]}
