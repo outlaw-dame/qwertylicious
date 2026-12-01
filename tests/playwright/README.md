@@ -24,6 +24,10 @@ npx playwright show-report        # the HTML report of the last run
 | `/css` | Emissary's `theme-global` and `theme-default` stylesheets, then `qwerty-theme/stylesheet` and `qwerty-outbox/stylesheet`, in the order a real page loads them |
 | `/js/htmx.js`, `/js/hyperscript.js` | Emissary's htmx 1.9.12 and hyperscript 0.9.93 |
 | `/js/global.js`, `/hs/global.hs` | Emissary's `theme-global` JavaScript and hyperscript bundles, including the `Modal`, `Share`, and `Clipboard` behaviors |
+| `/.themes/qwerty-theme/streams` | `qwerty-theme/streams`, which the Notifications badge loads |
+| `/streams?id=` | The Notifications badge from `qwerty-theme/navigation-desktop.html`, with a cookie naming the test's own stream |
+| `/@me/streams/notifications`, `/@me/sse/notifications`, `/@me/notifications/badge` | The durable notification stream as Emissary serves it (catch-up, SSE, 410 behind retention), the older SSE route, and the badge, which counts its refreshes |
+| `/streams/append`, `/streams/config`, `/streams/stats` | The streams spec's controls: append entries, set retention, SSE lifetime, or an Emissary without the stream, and read what the server saw |
 | `/.themes/qwerty-theme/carousel`, `/.themes/qwerty-theme/podcast` | `qwerty-theme/carousel` and `qwerty-theme/podcast`, at the paths the photo figure, the Timeline entry's bar, the episode player, and the Podcast tab's list load them from |
 | `/.themes/global/resources/sortable-1.15.7/Sortable.min.js` | Emissary's Sortable, at the path `sortContainer` and the `upload-multiple` script load it from, never cached so that every load is a request |
 | `/episode` | A page with the first of three episodes open in its modal |
