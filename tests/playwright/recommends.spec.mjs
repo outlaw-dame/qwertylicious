@@ -78,3 +78,24 @@ test.describe("recommends settings", () => {
 		expect(noticeColor.slice(0, 3)).not.toEqual(cardColor.slice(0, 3))
 	})
 })
+
+test.describe("after subscribing", () => {
+
+	test("a checkout that returns with ?welcome=subscribed opens the sheet once, with nothing picked", async ({ page }) => {
+		await page.goto("/@publication?tab=articles&welcome=subscribed")
+
+		const modal = page.locator("#modal")
+		await expect(modal.getByRole("heading", { name: "The Slow Hour recommends" })).toBeVisible()
+		await expect(modal).toContainText("You’re subscribed to The Slow Hour")
+
+		// Nothing is ticked or pre-selected: one Subscribe per publication, and no checkbox anywhere
+		await expect(modal.getByRole("link", { name: /^Subscribe to / })).toHaveCount(2)
+		await expect(modal.locator("input[type=checkbox]")).toHaveCount(0)
+
+		// The address loses ?welcome= and keeps everything else, so a reload does not open the sheet again
+		await expect(page).toHaveURL(/\/@publication\?tab=articles$/)
+
+		await modal.getByRole("button", { name: "Done" }).click()
+		await expect(page.getByRole("heading", { name: "The Slow Hour recommends" })).toHaveCount(0)
+	})
+})

@@ -54,6 +54,13 @@
 		<!-- A publication's Recommends card; draws nothing for anyone else -->
 		{{- template "recommends-card" . -}}
 
+		<!-- RULE: a checkout that returns with ?welcome=subscribed opens the after-subscribe sheet once, then drops the parameter
+		     from the address so a reload does not open it again (see AGENTS.md) -->
+		{{- if and .IsPublication (eq "subscribed" (.QueryParam "welcome")) -}}
+			<div hx-get="/@{{.UserID}}/recommends?after=subscribe" hx-trigger="load" hx-push-url="false"
+				hx-on::after-request="const address = new URL(window.location.href); address.searchParams.delete('welcome'); history.replaceState(history.state, '', address)"></div>
+		{{- end -}}
+
 		<!-- RULE: ?tab= opens a tab only when it names one of the profile's tabs, else the first (see AGENTS.md) -->
 		{{- $collections := (.Outbox.Where "templateId" "qwerty-collection").ByRank.Slice -}}
 		{{- $requested := .QueryParam "tab" -}}

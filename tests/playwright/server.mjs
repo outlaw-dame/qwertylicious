@@ -795,6 +795,13 @@ function visualEditor(file) {
 		.replaceAll("{{.StreamID}}", "6ad24ab9c00dfca0c02cd460")
 }
 
+// welcomeOpener is qwerty-outbox/outbox.html's after-subscribe opener, read from the template, for the publication "publication".
+// It is drawn whatever the query says, because the test asks for the page with ?welcome=subscribed as a checkout would.
+function welcomeOpener() {
+	const source = stripComments(read(join(qwerty, "qwerty-outbox/outbox.html")))
+	return source.match(/<div hx-get="\/@\{\{\.UserID\}\}\/recommends\?after=subscribe"[^>]*><\/div>/)[0].replaceAll("{{.UserID}}", "publication")
+}
+
 // recommendsPosts holds what the Recommends list posted since the spec last read it, for each test by its "recommends" cookie,
 // so tests running at once never read each other's posts
 const recommendsPosts = new Map()
@@ -825,6 +832,7 @@ const routes = {
 	"/list": () => ["text/html", page(read(join(here, "fixtures/list.html")))],
 	"/tabs": () => ["text/html", page(read(join(here, "fixtures/tabs.html")))],
 	"/recommends": () => ["text/html", page(read(join(here, "fixtures/recommends.html")))],
+	"/@publication": () => ["text/html", page(`<main><h1>The Slow Hour</h1>${welcomeOpener()}</main><aside></aside>`)],
 	"/editorjs": () => ["text/html", page(visualEditor(join(qwerty, "qwerty-article/edit-content-editorjs.html")))],
 	"/editorjs-emissary": () => ["text/html", page(visualEditor(join(templates, "stream-article-editorjs/editor.html")))],
 	"/@author": () => ["text/html", page(`<div hx-target="main" hx-swap="innerHTML"><main>${profileArticles()}</main></div>`)],
@@ -1095,6 +1103,11 @@ createServer(async (request, response) => {
 		request.resume()
 		response.writeHead(303, { "Location": `/${save[1]}/modal` })
 		return response.end()
+	}
+
+	// The after-subscribe sheet: the Recommends modal, with the headers as-modal sends
+	if (path == "/@publication/recommends" && url.searchParams.get("after") == "subscribe") {
+		return htmlResponse(response, read(join(here, "fixtures/recommends-modal.html")), modalHeaders)
 	}
 
 	// The Recommends settings list: each change keeps what it posted, by name and in order, and answers with nothing to swap

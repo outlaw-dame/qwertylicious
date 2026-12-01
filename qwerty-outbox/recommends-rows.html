@@ -1,0 +1,37 @@
+<!-- recommends-rows: the publications a profile recommends, each with its note and one free Subscribe. Drawn by the recommends
+     modal and by the after-subscribe pages (recommends-after.html).
+     RULE: a hidden row (opted out, or removed itself) is never drawn here, even for the owner, and a recommended account's
+     address only ever goes into an href (see AGENTS.md). Nothing is ticked or pre-selected: each Subscribe is one choice. -->
+{{- $signedIn := .IsAuthenticated -}}
+<ul class="recommends-list">
+	{{- range .Recommendations -}}
+		{{- if not .IsHidden -}}
+			{{- $actor := .Actor -}}
+			{{- $name := $actor.Name -}}
+			{{- if eq "" $name -}}{{- $name = .ActorID -}}{{- end -}}
+			<li class="recommends-row">
+				<a href="{{.ActorID}}" class="flex-none" tabindex="-1" aria-hidden="true">
+					{{- if $actor.Icon.IsNil -}}
+						<span class="recommends-avatar"></span>
+					{{- else -}}
+						<img src="{{$actor.Icon.Href}}" alt="" class="recommends-avatar" loading="lazy">
+					{{- end -}}
+				</a>
+				<div class="flex-grow">
+					<a href="{{.ActorID}}" class="bold text-nocolor">{{$name}}</a>
+					{{- if ne "" .Note }}
+						<p class="recommends-note">“{{.Note}}”</p>
+					{{- end }}
+					<div class="margin-top-sm">
+						<!-- RULE: Subscribe is free, and the publication's own page offers Upgrade (see AGENTS.md) -->
+						{{- if $signedIn -}}
+							<a href="/@me/intent/follow?object={{urlquery .ActorID}}" class="button primary text-sm" aria-label="Subscribe to {{$name}}">Subscribe</a>
+						{{- else -}}
+							<a href="{{.ActorID}}" class="button primary text-sm" aria-label="Subscribe to {{$name}}">Subscribe</a>
+						{{- end -}}
+					</div>
+				</div>
+			</li>
+		{{- end -}}
+	{{- end -}}
+</ul>
