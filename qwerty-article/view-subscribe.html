@@ -16,3 +16,17 @@
 	</div>
 
 </div>
+
+{{- /* A reader who is signed in with a guest Identity and has not paid follows their access stream, so the article
+       unlocks the moment a purchase lands, whichever tab or device made it.  A change fires qwerty:access on the
+       window, and this turns it into view.html's refreshPage, which redraws the article with the paid part.  The
+       offset is never saved (resume "false"): only a change after this page was drawn should redraw it.  A visitor
+       with no Identity has no stream, so none is opened, and the server would refuse one with a 401 anyway. */ -}}
+{{- if .IsIdentity -}}
+	<div hidden
+		data-qwerty-stream="/@guest/streams/access"
+		data-qwerty-stream-event="qwerty:access"
+		data-qwerty-stream-resume="false"
+		_="on qwerty:access from window send refreshPage to window"></div>
+	<script src="/.themes/qwerty-theme/streams"></script>
+{{- end -}}
