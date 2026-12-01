@@ -1,12 +1,13 @@
 // The Timeline entry modal: its layout holds still while the next entry arrives.
 // Each runs in Chromium and WebKit, light and dark (playwright.config.mjs).
 import { test, expect } from "@playwright/test"
+import { modalSettled } from "./helpers.mjs"
 
 // openEntry loads the first entry's modal and waits for the Modal behavior to finish opening it
 async function openEntry(page) {
 	await page.goto("/entry")
 	await expect(page.locator("#modal.ready")).toBeVisible()
-	await page.waitForTimeout(400)
+	await modalSettled(page)
 }
 
 test.describe("timeline entry modal", () => {

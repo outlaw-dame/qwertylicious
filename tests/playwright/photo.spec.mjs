@@ -5,6 +5,7 @@
 // widget's script and styles are Emissary's own, served from source. Each
 // test runs in Chromium and WebKit, light and dark.
 import { test, expect } from "@playwright/test"
+import { modalSettled } from "./helpers.mjs"
 
 // hex24 mints a collection id for each test, so tests running at once never share a post
 const hex24 = () => Array.from({ length: 24 }, () => Math.floor(Math.random() * 16).toString(16)).join("")
@@ -79,7 +80,7 @@ function posts(page, suffix) {
 // openModal waits for the Modal behavior to finish opening
 async function openModal(page) {
 	await expect(page.locator("#modal.ready")).toBeVisible()
-	await page.waitForTimeout(400)
+	await modalSettled(page)
 }
 
 // openPost clicks the gallery's only tile on its photo, away from the owner's pencil in its top right corner
@@ -255,15 +256,28 @@ test.describe("photo post", () => {
 		const d = (await files(page, post.id))[3].id
 		expect(await tileIDs(page)).toEqual([a, b, c, d])
 
-		// Home moves the new photo to the front from the keyboard, with its tile as the handle, and the order is saved
+		// The sort's request is held until the checks below have seen it in flight.  Without the hold, a fast answer
+		// redraws the row first, clearing the announcement and releasing the Xs before the checks can read them.
+		let release
+		const held = new Promise((resolve) => (release = resolve))
+		await page.route(`**/${post.id}/photos`, async (route) => {
+			if (route.request().method() == "POST") await held
+			await route.continue()
+		})
+
+		// Home moves the new photo to the front from the keyboard, with its tile as the handle, and announces it
 		await page.locator(`.upload-multiple-tile[data-value="${d}"]`).focus()
 		await page.keyboard.press("Home")
 		await expect(status(page)).toHaveText("d.png, 1 of 4")
-		await expect.poll(async () => (await files(page, post.id)).map((file) => file.id)).toEqual([d, a, b, c])
 
-		// While the sort runs the Xs are held; the server's row then replaces the sorted one, in the saved order
+		// While the sort runs the Xs are held
 		await expect(page.locator(".upload-multiple-remove:disabled")).toHaveCount(4)
+
+		// The order is saved, and the server's row then replaces the sorted one, in the saved order
+		release()
+		await expect.poll(async () => (await files(page, post.id)).map((file) => file.id)).toEqual([d, a, b, c])
 		await idle(page)
+		await page.unroute(`**/${post.id}/photos`)
 		expect(await tileIDs(page)).toEqual([d, a, b, c])
 		await expect(page.locator(".upload-multiple-remove:disabled")).toHaveCount(0)
 

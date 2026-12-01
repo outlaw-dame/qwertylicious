@@ -90,6 +90,14 @@ The pieces a test is about come from the template files themselves:
 
 `fixtures/photo-create.html` and `fixtures/photo-edit.html` copy Add Photos and Edit Photo as Emissary's `edit` step renders them from `qwerty-photo/template.hjson`, with their two `html-remote` elements' own markup, empty shells that load the photo zone and the hashtag picker from `server.mjs`; `fixtures/photo-modal.html` holds the modal around the carousel, which `server.mjs` draws from the post's files as `qwerty-photo/photo-figure.html` does.
 
+## Waiting for a modal, a request, or an animation
+
+A test that reads the page waits for the state it checks, never for a length of time. Under load, WebKit starts a 200ms fade late, and a request can come back sooner than the next line of the test runs. Three tests passed alone and failed under a full parallel run until 2026-12-01: 8 of 414 runs of the WebKit projects at 16 workers, and 0 after the fixes.
+
+- **A modal is read once it rests.** `modalSettled` in `helpers.mjs` waits for `#modal.ready`, then for every finite transition and animation inside `#modal` to finish. A fixed `waitForTimeout(400)` read the backdrop at 56% of its fade.
+- **A per-frame sampler stops when the test says so.** A sampler with a deadline of its own ran out before a slow modal arrived, and left nothing to check.
+- **A state that exists only while a request is in flight is checked with the request held.** `page.route` holds it until the checks have run. Otherwise the answer can redraw the page first. The photo editor's sort cleared its "d.png, 1 of 4" announcement and released its X buttons before the test read either.
+
 ## Checking that a test catches its bug
 
 Set `QWERTY_DIR` to a copy of this repo with the fix undone, and the test should fail:

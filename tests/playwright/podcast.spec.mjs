@@ -1,13 +1,13 @@
 // The podcast list and the episode modal: hover colors, the date cell, the title's size between episodes,
 // the backdrop, and the fade. Each runs in Chromium and WebKit, light and dark (playwright.config.mjs).
 import { test, expect } from "@playwright/test"
-import { rgba, luminance, pixels } from "./helpers.mjs"
+import { rgba, luminance, pixels, modalSettled } from "./helpers.mjs"
 
 // openEpisode loads the first episode's modal and waits for the Modal behavior to finish opening it
 async function openEpisode(page) {
 	await page.goto("/episode")
 	await expect(page.locator("#modal.ready")).toBeVisible()
-	await page.waitForTimeout(400)
+	await modalSettled(page)
 }
 
 test.describe("episode modal", () => {
