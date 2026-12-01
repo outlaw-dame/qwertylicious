@@ -1,0 +1,45 @@
+<!-- settings-recommending-me: the publications whose Recommends lists include this User, with Remove me and Recommend back.
+     recommends-remove-me and recommends-back answer with this fragment, which replaces #recommending-me.
+     RULE: to refuse every list at once, the User turns off "Let publications recommend me" in Publish (see AGENTS.md) -->
+{{- $lists := .RecommendingMe -}}
+{{- $isPublication := .IsPublication -}}
+
+<div id="recommending-me">
+	{{- if $lists -}}
+		<h2 class="text-lg bold">Recommending you</h2>
+		<p class="text-gray margin-top-none">If you remove yourself, the publication sees that you did and can’t add you again.</p>
+
+		{{- range $lists -}}
+			<div class="recommends-card margin-bottom-sm">
+				{{- if ne "" .Owner.IconURL -}}
+					<img src="{{.Owner.IconURL}}" alt="" class="recommends-avatar" loading="lazy">
+				{{- else -}}
+					<span class="recommends-avatar"></span>
+				{{- end -}}
+				<div class="flex-grow">
+					<a href="{{.Owner.ProfileURL}}" class="bold">{{.Owner.Name}}</a>
+					{{- if ne "" .Note }}
+						<p class="recommends-note">“{{.Note}}”</p>
+					{{- end }}
+
+					{{- if .IsRemoved -}}
+						<div class="text-sm text-gray margin-top-xs">You removed yourself from this list.</div>
+					{{- else -}}
+						<div class="flex-row flex-align-center margin-top-sm">
+							<form hx-post="/@me/recommends-remove-me" hx-target="#recommending-me" hx-swap="outerHTML" hx-push-url="false" hx-confirm="Remove yourself from {{.Owner.Name}}’s list? They’ll see that you did, and can’t add you again.">
+								<input type="hidden" name="ownerId" value="{{.OwnerID}}">
+								<button type="submit" class="text-sm">Remove me</button>
+							</form>
+							{{- if $isPublication -}}
+								<form hx-post="/@me/recommends-back" hx-target="#recommending-me" hx-swap="outerHTML" hx-push-url="false">
+									<input type="hidden" name="actorId" value="{{.Owner.ProfileURL}}">
+									<button type="submit" class="text-sm primary">Recommend back</button>
+								</form>
+							{{- end -}}
+						</div>
+					{{- end -}}
+				</div>
+			</div>
+		{{- end -}}
+	{{- end -}}
+</div>

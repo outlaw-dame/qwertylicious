@@ -222,3 +222,100 @@ i.bi {min-width:calc(1.5 * var(--rhythm))px;}
 .qwerty-responses-row [role="tablist"] > [role="tab"] {
 	font-size: calc(var(--rhythm) * 1.75);
 }
+/* Recommends: a publication's card on its profile (qwerty-outbox/recommends-card.html), the list modal (recommends.html), and
+   the Settings > Profile > Recommends tab. In the theme, not the outbox's bundle, because the modal and the settings page do not
+   load qwerty-outbox's stylesheet. A recessed surface, no border, as the app design draws it. */
+
+.recommends-card {
+	display: flex;
+	align-items: center;
+	gap: calc(var(--rhythm) * 1.5);
+	padding: calc(var(--rhythm) * 1.75);
+	border-radius: 20px;
+	background-color: var(--gray05);
+}
+
+.recommends-icon {
+	flex: none;
+	width: 44px;
+	height: 44px;
+	border-radius: 12px;
+	display: grid;
+	place-items: center;
+	font-size: 22px;
+	background-color: var(--gray00);
+	color: var(--text-color);
+}
+
+.recommends-icon-lg {
+	width: 56px;
+	height: 56px;
+	border-radius: 16px;
+	font-size: 28px;
+}
+
+.recommends-faces {
+	display: flex;
+}
+
+.recommends-face {
+	width: 26px;
+	height: 26px;
+	border-radius: 999px;
+	object-fit: cover;
+	margin-left: -8px;
+	background-color: var(--gray10);
+	box-shadow: 0 0 0 2px var(--gray05);
+}
+
+.recommends-face:first-child {
+	margin-left: 0;
+}
+
+.recommends-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.recommends-row {
+	display: flex;
+	gap: calc(var(--rhythm) * 1.5);
+	padding: calc(var(--rhythm) * 1.75) 0;
+	border-bottom: 1px solid var(--gray10);
+}
+
+.recommends-avatar {
+	display: inline-block;
+	flex: none;
+	width: 44px;
+	height: 44px;
+	border-radius: 999px;
+	object-fit: cover;
+	background-color: var(--gray10);
+	margin-right: var(--rhythm);
+}
+
+.recommends-avatar-sm {
+	width: 28px;
+	height: 28px;
+}
+
+.recommends-note {
+	margin: calc(var(--rhythm) * 0.75) 0 0;
+	text-wrap: pretty;
+}
+
+.recommends-notice {
+	display: flex;
+	align-items: center;
+	gap: calc(var(--rhythm) * 1.5);
+	margin-top: var(--rhythm);
+	padding: calc(var(--rhythm) * 1.5) calc(var(--rhythm) * 1.75);
+	border-radius: 16px;
+	background-color: var(--gray05);
+}
+
+.recommends-notice form {
+	margin: 0;
+}

@@ -51,6 +51,9 @@
 
 		{{- template "profile-header" . -}}
 
+		<!-- A publication's Recommends card; draws nothing for anyone else -->
+		{{- template "recommends-card" . -}}
+
 		<!-- RULE: ?tab= opens a tab only when it names one of the profile's tabs, else the first (see AGENTS.md) -->
 		{{- $collections := (.Outbox.Where "templateId" "qwerty-collection").ByRank.Slice -}}
 		{{- $requested := .QueryParam "tab" -}}

@@ -1,0 +1,52 @@
+<!-- recommends: a publication's Recommends list, drawn as a modal over its profile by the recommends action.
+     RULE: a hidden row (opted out, or removed itself) is never drawn here, even for the owner; the owner manages those in
+     Settings > Profile > Recommends (see AGENTS.md). A recommended account's address only ever goes into an href. -->
+{{- $items := .Recommendations -}}
+{{- $signedIn := .IsAuthenticated -}}
+
+<div class="align-center margin-bottom">
+	<div class="recommends-icon recommends-icon-lg margin-auto" aria-hidden="true">{{icon "thumbs-up"}}</div>
+	<h1 id="modal-title" class="text-xl bold margin-top-sm margin-bottom-xs">{{if ne "" .RecommendsName}}{{.RecommendsName}}{{else}}Recommends{{end}}</h1>
+	<div class="text-gray">By <a href="/@{{.Username}}" class="bold">{{.DisplayName}}</a></div>
+	{{- if ne "" .RecommendsSummary }}
+		<p class="margin-top-sm">{{.RecommendsSummary}}</p>
+	{{- end }}
+	<p class="text-sm text-gray margin-top-sm">Subscribing is free. If a publication has paid posts, you can upgrade whenever you like.</p>
+</div>
+
+<ul class="recommends-list">
+	{{- range $items -}}
+		{{- if not .IsHidden -}}
+			{{- $actor := .Actor -}}
+			{{- $name := $actor.Name -}}
+			{{- if eq "" $name -}}{{- $name = .ActorID -}}{{- end -}}
+			<li class="recommends-row">
+				<a href="{{.ActorID}}" class="flex-none" tabindex="-1" aria-hidden="true">
+					{{- if $actor.Icon.IsNil -}}
+						<span class="recommends-avatar"></span>
+					{{- else -}}
+						<img src="{{$actor.Icon.Href}}" alt="" class="recommends-avatar" loading="lazy">
+					{{- end -}}
+				</a>
+				<div class="flex-grow">
+					<a href="{{.ActorID}}" class="bold text-nocolor">{{$name}}</a>
+					{{- if ne "" .Note }}
+						<p class="recommends-note">“{{.Note}}”</p>
+					{{- end }}
+					<div class="margin-top-sm">
+						<!-- RULE: Subscribe is free, and the publication's own page offers Upgrade (see AGENTS.md) -->
+						{{- if $signedIn -}}
+							<a href="/@me/intent/follow?object={{urlquery .ActorID}}" class="button primary text-sm">Subscribe</a>
+						{{- else -}}
+							<a href="{{.ActorID}}" class="button primary text-sm">Subscribe</a>
+						{{- end -}}
+					</div>
+				</div>
+			</li>
+		{{- end -}}
+	{{- end -}}
+</ul>
+
+<div class="margin-top">
+	<button type="button" script="on click trigger closeModal">Close</button>
+</div>

@@ -281,7 +281,8 @@
 						children:[
 							{type:"toggle", path:"isPublic", options:{text:"Make My Profile Public (visible to people)"}}
 							{type:"toggle", path:"isIndexable", options:{text:"Make My Profile Indexable (include in search results)"}}
-							{type:"toggle", path:"isDiscoverable", options:{text:"Feature and Recommend My Profile (directories, suggestions, and other people's Collections)"}}
+							{type:"toggle", path:"isDiscoverable", options:{text:"Feature My Profile (directories, suggestions, and other people's Collections)"}}
+							{type:"toggle", path:"allowRecommend", options:{text:"Let Publications Recommend Me (on their Recommends lists)"}}
 						]}
 					}
 				]}
@@ -318,7 +319,7 @@
 			]
 		}
 
-		// base-outbox's ?tab= switch plus Artifacts (the collections case) and Stylesheet; an override replaces the whole action, so keep its cases
+		// base-outbox's ?tab= switch plus Artifacts (the collections case), Stylesheet, and Recommends; an override replaces the whole action, so keep its cases
 		settings-general: {
 			roles: ["self"]
 			steps: [
@@ -327,6 +328,7 @@
 					links: {do:"view-html", file:"settings-links"}
 					collections: {do:"view-html", file:"settings-collections"}
 					stylesheet: {do:"view-html", file:"settings-stylesheet"}
+					recommends: {do:"view-html", file:"settings-recommends"}
 				}, default:{do:"view-html"}}
 			]
 		}
@@ -345,6 +347,96 @@
 			steps: [
 				{do:"sort", model:"Stream", keys:"_id", values:"rank"}
 				{do:"view-html", method:"both"}
+			]
+		}
+
+		// A publication's Recommends list, as a modal over its profile (recommends-card.html opens it)
+		recommends: {
+			roles: ["anonymous"]
+			steps: [
+				{do:"as-modal", background:"view", steps:[
+					{do:"view-html"}
+				]}
+			]
+		}
+
+		// The Recommends tab of Settings → Profile, after Stylesheet
+		settings-recommends: {
+			roles: ["self"]
+			steps: [
+				{do:"view-html"}
+			]
+		}
+
+		// The list's name and description, loaded into the Recommends tab; the fields are Emissary's User fields
+		settings-recommends-form: {
+			roles: ["self"]
+			steps: [
+				{
+					do: "edit"
+					options: ["endpoint:/@me/settings-recommends-form", "cancel-button:hide"]
+					form: {
+						type: layout-vertical
+						children: [
+							{type:"text", path:"recommendsName", label:"Name", description:"For example, What I read on Sundays. Left empty, it reads Publications you recommend. (PUBLIC)"}
+							{type:"textarea", path:"recommendsSummary", label:"Description", description:"A line or two about the list. Plain text. (PUBLIC)", options:{rows:3, showLimit:true}}
+						]
+					}
+				}
+				{do:"save"}
+				{do:"inline-save-button"}
+			]
+		}
+
+		// RULE: each change to the list is its own POST action, and answers with the list (see AGENTS.md).
+		// Emissary's edit-recommendation acts on the signed-in User's own list and reads only the request body.
+		recommends-add: {
+			roles: ["self"]
+			steps: [
+				{do:"edit-recommendation", action:"add"}
+				{do:"view-html", file:"settings-recommends-list", method:"post"}
+			]
+		}
+
+		recommends-update: {
+			roles: ["self"]
+			steps: [
+				{do:"edit-recommendation", action:"update"}
+				{do:"view-html", file:"settings-recommends-list", method:"post"}
+			]
+		}
+
+		recommends-delete: {
+			roles: ["self"]
+			steps: [
+				{do:"edit-recommendation", action:"delete"}
+				{do:"view-html", file:"settings-recommends-list", method:"post"}
+			]
+		}
+
+		recommends-sort: {
+			roles: ["self"]
+			steps: [
+				{do:"edit-recommendation", action:"sort"}
+				{do:"view-html", file:"settings-recommends-list", method:"post"}
+			]
+		}
+
+		// Recommend back: adds the publication that recommended this User, and answers with "Recommending you"
+		recommends-back: {
+			roles: ["self"]
+			steps: [
+				{do:"edit-recommendation", action:"add"}
+				{do:"view-html", file:"settings-recommending-me", method:"post"}
+			]
+		}
+
+		// Remove me: takes this User off another publication's list; that publication still sees the row, marked
+		recommends-remove-me: {
+			roles: ["self"]
+			steps: [
+				{do:"remove-recommendation-self"}
+				{do:"view-html", file:"settings-recommending-me", method:"post"}
 			]
 		}
 

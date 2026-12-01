@@ -1,0 +1,50 @@
+<!-- recommends-card: a publication's Recommends card, between the profile card and the tabs. It opens the list as a modal over
+     the profile (the recommends action). RULE: count only rows that are not hidden; .Recommendations hands the owner the rows that
+     opted out or removed themselves, flagged, and never hands them to anyone else (see AGENTS.md) -->
+{{- if .IsPublication -}}
+	{{- $items := .Recommendations -}}
+	{{- $count := 0 -}}
+	{{- range $items -}}
+		{{- if not .IsHidden -}}
+			{{- $count = add $count 1 -}}
+		{{- end -}}
+	{{- end -}}
+
+	{{- if gt $count 0 -}}
+		<section id="recommends-card" class="padding-horizontal margin-bottom" aria-labelledby="recommends-card-heading">
+			<div id="recommends-card-heading" class="bold margin-bottom-sm">Recommends</div>
+			<a href="/@{{.UserID}}/recommends" hx-get="/@{{.UserID}}/recommends" hx-push-url="false" class="recommends-card text-nocolor text-plain turboclick">
+				<span class="recommends-icon" aria-hidden="true">{{icon "thumbs-up"}}</span>
+				<span class="flex-grow">
+					<span class="block bold">{{if ne "" .RecommendsName}}{{.RecommendsName}}{{else}}Publications {{.DisplayName}} recommends{{end}}</span>
+					<span class="block text-sm text-gray">{{$count}} {{if eq $count 1}}publication{{else}}publications{{end}}</span>
+				</span>
+				<span class="recommends-faces" aria-hidden="true">
+					{{- $shown := 0 -}}
+					{{- range $items -}}
+						{{- if and (not .IsHidden) (lt $shown 3) -}}
+							{{- $shown = add $shown 1 -}}
+							{{- if .Actor.Icon.IsNil -}}
+								<span class="recommends-face"></span>
+							{{- else -}}
+								<img src="{{.Actor.Icon.Href}}" alt="" class="recommends-face" loading="lazy">
+							{{- end -}}
+						{{- end -}}
+					{{- end -}}
+				</span>
+				<span class="text-gray" aria-hidden="true">{{icon "chevron-right"}}</span>
+			</a>
+		</section>
+	{{- else if .IsMyself -}}
+		<section id="recommends-card" class="padding-horizontal margin-bottom">
+			<a href="/@me/settings/general?tab=recommends" class="recommends-card text-nocolor text-plain">
+				<span class="recommends-icon" aria-hidden="true">{{icon "thumbs-up"}}</span>
+				<span class="flex-grow">
+					<span class="block bold">Recommend publications you read</span>
+					<span class="block text-sm text-gray">Your readers see your list here, on your profile.</span>
+				</span>
+				<span class="text-gray" aria-hidden="true">{{icon "chevron-right"}}</span>
+			</a>
+		</section>
+	{{- end -}}
+{{- end -}}
