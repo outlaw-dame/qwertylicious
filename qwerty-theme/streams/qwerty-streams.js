@@ -8,7 +8,10 @@
 // The stream answers with an offset after every batch. It is saved in localStorage, so a tab that slept, a
 // phone that backgrounded the page, or a dropped connection asks for exactly what it missed on reconnect, and
 // one event covers all of it. data-qwerty-stream-owner (the signed-in account's ID) keeps each account's
-// offsets apart on a shared browser. On a server without the stream (404), the element's
+// offsets apart on a shared browser. data-qwerty-stream-resume="false" keeps the offset in memory only, for a
+// page that should react to changes after it was drawn and never to older ones (the access stream, which redraws
+// an article when a purchase lands). A 401 or 403 stops the stream for good: a visitor without the right to read it
+// is not retried. On a server without the stream (404), the element's
 // data-qwerty-stream-fallback SSE URL is used instead, with the same event, so nothing else has to change.
 //
 // Protocol: https://github.com/durable-streams/durable-streams/blob/main/PROTOCOL.md (read path only)
@@ -29,8 +32,11 @@
 		return storagePrefix + (connection.owner ? connection.owner + ":" : "") + connection.url
 	}
 
-	// read and write the saved offset; storage can be missing or throw (private windows), which only costs a resume
+	// read and write the saved offset; storage can be missing or throw (private windows), which only costs a resume.
+	// A stream that does not resume keeps its offset in memory: it starts from "now" when the page is drawn, and
+	// carries on from where it was after a reconnect or a hidden tab.
 	function loadOffset(connection) {
+		if (!connection.resume) return connection.offset || ""
 		try {
 			return window.localStorage.getItem(storageKey(connection)) || ""
 		} catch (error) {
@@ -39,12 +45,17 @@
 	}
 
 	function saveOffset(connection, offset) {
+		if (!connection.resume) return
 		try {
 			window.localStorage.setItem(storageKey(connection), offset)
 		} catch (error) {}
 	}
 
 	function forgetOffset(connection) {
+		if (!connection.resume) {
+			connection.offset = ""
+			return
+		}
 		try {
 			window.localStorage.removeItem(storageKey(connection))
 		} catch (error) {}
@@ -90,6 +101,12 @@
 			.then(function (response) {
 				if (response.status == 404 || response.status == 405) {
 					fallback(connection)
+					return
+				}
+
+				// Not allowed to read this stream (no guest Identity, or signed out): stop, and never retry
+				if (response.status == 401 || response.status == 403) {
+					connection.stopped = true
 					return
 				}
 
@@ -210,6 +227,8 @@
 			var connection = {
 				url: url,
 				owner: element.getAttribute("data-qwerty-stream-owner") || "",
+				resume: element.getAttribute("data-qwerty-stream-resume") != "false",
+				stopped: false,
 				eventName: eventName,
 				fallbackURL: fallbackURL,
 				offset: "",
@@ -228,6 +247,7 @@
 	function resume() {
 		for (var url in connections) {
 			var connection = connections[url]
+			if (connection.stopped) continue
 			if (connection.waiting || (!connection.source && !connection.fallback)) {
 				clearTimeout(connection.timer)
 				start(connection)

@@ -27,7 +27,9 @@ npx playwright show-report        # the HTML report of the last run
 | `/.themes/qwerty-theme/streams` | `qwerty-theme/streams`, which the Notifications badge loads |
 | `/streams?id=` | The Notifications badge from `qwerty-theme/navigation-desktop.html`, with a cookie naming the test's own stream |
 | `/@me/streams/notifications`, `/@me/sse/notifications`, `/@me/notifications/badge` | The durable notification stream as Emissary serves it (catch-up, SSE, 410 behind retention), the older SSE route, and the badge, which counts its refreshes |
-| `/streams/append`, `/streams/config`, `/streams/stats` | The streams spec's controls: append entries, set retention, SSE lifetime, or an Emissary without the stream, and read what the server saw |
+| `/access?id=`, `/access/article` | A locked Article's subscribe box from `qwerty-article/view-subscribe.html`, beside a stand-in for `view.html`'s `refreshPage` listener that counts each redraw |
+| `/@guest/streams/access` | The access stream, served like the notification stream and sharing the test's state, or a bare 401 for a visitor without a guest Identity |
+| `/streams/append`, `/streams/config`, `/streams/stats` | The streams spec's controls: append entries, set retention, SSE lifetime, an Emissary without the stream, or a 401 (`deny`), and read what the server saw |
 | `/.themes/qwerty-theme/carousel`, `/.themes/qwerty-theme/podcast` | `qwerty-theme/carousel` and `qwerty-theme/podcast`, at the paths the photo figure, the Timeline entry's bar, the episode player, and the Podcast tab's list load them from |
 | `/.themes/global/resources/sortable-1.15.7/Sortable.min.js` | Emissary's Sortable, at the path `sortContainer` and the `upload-multiple` script load it from, never cached so that every load is a request |
 | `/episode` | A page with the first of three episodes open in its modal |
@@ -113,6 +115,13 @@ EMISSARY_DIR=../../../emissary QWERTY_DIR=/path/to/broken-copy CI=1 npx playwrig
 `CI=1` starts a fresh server instead of reusing one already running from the real repo.
 
 ## The specs
+
+`access.spec.mjs` checks the following:
+
+- **A purchase.** Each change on the access stream redraws a locked Article once.
+- **No replays.** A page drawn after a change does not redraw for it, every page starts from `now`, and nothing is saved for the access stream. Without `data-qwerty-stream-resume="false"`, the page resumed from a saved offset.
+- **Reconnects.** After the server closes a live connection, the page reconnects from its last offset, never from `now`, so a change between connections still arrives.
+- **A refusal.** A 401 is asked once and never retried. Without the stop, the client retried with backoff indefinitely.
 
 `podcast.spec.mjs` checks the following:
 

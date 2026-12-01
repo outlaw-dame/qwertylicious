@@ -847,7 +847,7 @@ const streamStates = new Map()
 // streamState returns the test's stream, made on first use
 function streamState(id) {
 	if (!streamStates.has(id)) {
-		streamStates.set(id, { seq: 0, entries: [], retain: 0, legacy: false, lifetime: 55000, live: new Set(), legacyLive: new Set(), badge: 0, reads: [] })
+		streamStates.set(id, { seq: 0, entries: [], retain: 0, legacy: false, deny: false, lifetime: 55000, live: new Set(), legacyLive: new Set(), badge: 0, redraws: 0, reads: [] })
 	}
 	return streamStates.get(id)
 }
@@ -903,6 +903,28 @@ function streamRoute(request, response, path, query) {
 		return true
 	}
 
+	// The access fixture: a locked article's subscribe box, taken from view-subscribe.html itself, beside a stand-in
+	// for view.html's refreshPage listener, which counts how often the article is redrawn
+	if (path == "/access") {
+		const id = query.get("id")
+		streamState(id)
+		const markup = read(join(qwerty, "qwerty-article/view-subscribe.html"))
+			.match(/<div hidden\s+data-qwerty-stream[\s\S]*?<\/script>/)[0]
+		const article = `<div id="article" data-count="0" hx-get="/access/article" hx-trigger="refreshPage from:window" hx-swap="outerHTML" hx-push-url="false"></div>`
+		response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store", "Set-Cookie": `stream=${id}; Path=/` })
+		response.end(page(`${article}${markup}`))
+		return true
+	}
+
+	// view.html's refreshPage redraws the article; this counts each redraw
+	if (path == "/access/article") {
+		const state = streamState(streamID(request))
+		state.redraws++
+		response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" })
+		response.end(`<div id="article" data-count="${state.redraws}" hx-get="/access/article" hx-trigger="refreshPage from:window" hx-swap="outerHTML" hx-push-url="false"></div>`)
+		return true
+	}
+
 	// The test's controls: append entries, change settings, read what the server saw
 	if (path == "/streams/append") {
 		streamAppend(streamState(query.get("id")), Number(query.get("count") || 1))
@@ -914,6 +936,7 @@ function streamRoute(request, response, path, query) {
 	if (path == "/streams/config") {
 		const state = streamState(query.get("id"))
 		if (query.has("legacy")) state.legacy = query.get("legacy") == "1"
+		if (query.has("deny")) state.deny = query.get("deny") == "1"
 		if (query.has("retain")) state.retain = Number(query.get("retain"))
 		if (query.has("lifetime")) state.lifetime = Number(query.get("lifetime"))
 		response.writeHead(204)
@@ -924,7 +947,7 @@ function streamRoute(request, response, path, query) {
 	if (path == "/streams/stats") {
 		const state = streamState(query.get("id"))
 		response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
-		response.end(JSON.stringify({ badge: state.badge, reads: state.reads, live: state.live.size, legacyLive: state.legacyLive.size, seq: state.seq }))
+		response.end(JSON.stringify({ badge: state.badge, redraws: state.redraws, reads: state.reads, live: state.live.size, legacyLive: state.legacyLive.size, seq: state.seq }))
 		return true
 	}
 
@@ -947,7 +970,9 @@ function streamRoute(request, response, path, query) {
 		return true
 	}
 
-	if (path != "/@me/streams/notifications") {
+	// The notification stream and the access stream are served alike: the access stream's entries are only ever
+	// counted, so it shares the test's state
+	if (path != "/@me/streams/notifications" && path != "/@guest/streams/access") {
 		return false
 	}
 
@@ -955,6 +980,13 @@ function streamRoute(request, response, path, query) {
 	const offset = query.get("offset") || "-1"
 	const live = query.get("live") || ""
 	state.reads.push(`offset=${offset}${live ? "&live=" + live : ""}`)
+
+	// A visitor without a guest Identity: Emissary answers the access stream with a bare 401
+	if (state.deny) {
+		response.writeHead(401, { "Cache-Control": "no-store" })
+		response.end()
+		return true
+	}
 
 	// An Emissary without the stream
 	if (state.legacy) {
