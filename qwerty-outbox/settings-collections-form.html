@@ -1,4 +1,4 @@
-<!-- The Collections tab's form: add a collection, drag the collections into tab order, or view or edit each one. -->
+<!-- The Artifacts tab's form: add a collection, drag the collections into tab order, or view or edit each one. -->
 <!-- RULE: a drop that changes the order saves it at once, on Sortable's update event; a drop in place sends nothing -->
 {{- $collections := (.Outbox.Where "templateId" "qwerty-collection").ByRank.Slice -}}
 <form hx-post="/@me/settings-collections-form" hx-trigger="update" hx-target="this" hx-swap="outerHTML" hx-push-url="false">
@@ -6,9 +6,9 @@
 	<!-- The limit is also enforced by the outbox's add-collection action (template.hjson) -->
 	<div class="margin-bottom-lg">
 		{{- if lt (len $collections) 8 -}}
-			<button type="button" class="primary turboclick" hx-get="/@{{.UserID}}/add-collection">+ Add a Collection</button>
+			<button type="button" class="primary turboclick" hx-get="/@{{.UserID}}/add-collection">+ Add an Artifact</button>
 		{{- else -}}
-			<div class="text-sm text-gray">You have 8 collections, the most a profile can hold.</div>
+			<div class="text-sm text-gray">You have 8 artifacts, the most a profile can hold.</div>
 		{{- end -}}
 	</div>
 
@@ -21,7 +21,7 @@
 						{{icon "drag-handle"}}
 					</td>
 					<td>{{.Label}}</td>
-					<!-- View opens the collection's tab on the profile; Edit opens its Edit Collection modal (qwerty-collection's settings action) -->
+					<!-- View opens the collection's tab on the profile; Edit opens its Edit Artifact modal (qwerty-collection's settings action) -->
 					<td class="align-right" style="width:1px; white-space:nowrap;">
 						<a href="/@{{$.UserID}}?tab={{.ObjectID.Hex}}" class="button text-sm turboclick">View</a>
 						<button type="button" class="text-sm turboclick" hx-get="/{{.ObjectID.Hex}}/settings">Edit</button>

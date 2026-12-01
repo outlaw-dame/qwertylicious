@@ -3,7 +3,7 @@
 
 <!-- The nouns of the sentence above the boxes, from the item's template, because each item template lives in one format (see AGENTS.md) -->
 {{- $item := "item" -}}
-{{- $home := "collection" -}}
+{{- $home := "artifact" -}}
 {{- if eq .TemplateID "qwerty-photo" -}}
 	{{- $item = "photo" -}}
 	{{- $home = "gallery" -}}
@@ -43,8 +43,8 @@
 	end
 	set the value of the first <input.qwerty-tag-value/> in me to tags.trim()">
 	{{- if $tags.IsEmpty -}}
-		<!-- The link opens Edit Collection, the collection's settings action, in place of this modal (see AGENTS.md) -->
-		<div class="text-sm gray50">After you <a href="/{{.ParentID}}/settings" hx-get="/{{.ParentID}}/settings" hx-push-url="false">add hashtags to the collection container</a>, you'll be able to select tags and organize this item with them.</div>
+		<!-- The link opens Edit Artifact, the collection's settings action, in place of this modal (see AGENTS.md) -->
+		<div class="text-sm gray50">After you <a href="/{{.ParentID}}/settings" hx-get="/{{.ParentID}}/settings" hx-push-url="false">add hashtags to the artifact</a>, you'll be able to select tags and organize this item with them.</div>
 	{{- else -}}
 		<div class="margin-bottom-sm">Select one or more hashtags to arrange this {{$item}} within the {{$home}}.</div>
 		<div class="multiselect"><div class="options" style="max-height:300px">

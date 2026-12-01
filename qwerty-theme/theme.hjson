@@ -90,7 +90,7 @@
 	startupTasks: [
 		{label:"Website Name, Logo and Colors", description:"Set some basic info about this domain, and choose its colors and navigation.", href:"/startup/domain", value:"/admin/domain"}
 		{label:"Add Default Content", description:"Creates your Home page, and sets your start pages.", href:"/startup/content", value:"/startup/content"}
-		{label:"Maps: Map Tiles", description:"Draws the maps in placemarks, timelines, and map collections.", href:"/admin/connections/edit?providerId=GEOCODE-TILES", value:"GEOCODE-TILES"}
+		{label:"Maps: Map Tiles", description:"Draws the maps in placemarks, timelines, and map artifacts.", href:"/admin/connections/edit?providerId=GEOCODE-TILES", value:"GEOCODE-TILES"}
 		{label:"Maps: Address Search", description:"Suggests places as people type a location.", href:"/admin/connections/edit?providerId=GEOCODE-AUTOCOMPLETE", value:"GEOCODE-AUTOCOMPLETE"}
 		{label:"Maps: Address Geocoder", description:"Finds the map coordinates of a street address.", href:"/admin/connections/edit?providerId=GEOCODE-ADDRESS", value:"GEOCODE-ADDRESS"}
 		{label:"New User Signups (Optional)", description:"Enable readers to register on this website.", href:"/admin/domain/signup", value:"/admin/domain/signup"}

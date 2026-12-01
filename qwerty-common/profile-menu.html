@@ -6,7 +6,7 @@
 	<!-- Icon-only circles; each names itself in an instant tooltip (data-tooltip) and its aria-label, never a title -->
 	<div class="flex-row flex-shrink-0 margin-none">
 
-		<!-- About holds nothing to add, and Edit Collection edits its message too -->
+		<!-- About holds nothing to add, and Edit Artifact edits its message too -->
 		{{- if ne $layout "about" -}}
 
 			<!-- Add names what this format holds: Articles are created at once (hx-post), the rest open a form in a modal (hx-get).
@@ -33,7 +33,7 @@
 
 		{{- end -}}
 
-		<button type="button" class="edit-circle turboclick" hx-get="/{{.StreamID}}/settings" data-tooltip="Edit Collection" aria-label="Edit Collection">{{icon "pencil"}}</button>
+		<button type="button" class="edit-circle turboclick" hx-get="/{{.StreamID}}/settings" data-tooltip="Edit Artifact" aria-label="Edit Artifact">{{icon "pencil"}}</button>
 
 		<!-- Sharing shows the status in the Sharing modal's terms, red (.warning) when Not Shared; Notes and About are always public, so they have none -->
 		{{- if not (in $layout "notes" "about") -}}

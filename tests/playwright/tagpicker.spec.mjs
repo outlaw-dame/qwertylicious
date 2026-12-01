@@ -133,14 +133,14 @@ test.describe("hashtag picker", () => {
 		await expect(boxes(page).nth(1)).toBeChecked()
 	})
 
-	test("a gallery with no hashtags shows a note linking to Edit Collection, and the Save still posts an empty value", async ({ page }) => {
+	test("a gallery with no hashtags shows a note linking to Edit Artifact, and the Save still posts an empty value", async ({ page }) => {
 		const collection = hex24()
 		await setList(page, collection, [])
 		await seed(page, collection, ["a.png"], "#food")
 		await openEditor(page, collection)
 		await openPicker(page)
 
-		await expect(page.locator(".qwerty-tag-picker")).toContainText("After you add hashtags to the collection container, you'll be able to select tags and organize this item with them.")
+		await expect(page.locator(".qwerty-tag-picker")).toContainText("After you add hashtags to the artifact, you'll be able to select tags and organize this item with them.")
 		await expect(page.locator(".qwerty-tag-picker a")).toHaveAttribute("hx-get", `/${collection}/settings`)
 		await expect(page.locator(".qwerty-tag-picker")).not.toContainText("Select one or more hashtags")
 		await expect(boxes(page)).toHaveCount(0)
