@@ -38,7 +38,7 @@ Playwright checks the theme's styles and scripts in Chromium and WebKit, light a
 
 ## A bundle folder holds only source, because every file in it is concatenated
 
-`bundles:` names a folder and a content type. Emissary's `populateBundle` concatenates **every** file in that folder, dotfiles included, skipping only subdirectories, and minifies HTML, CSS, and JavaScript bundles. A stray `README.md`, `.DS_Store`, or editor backup ships inside the served bundle. The bundle folders are `qwerty-article/stylesheet`, `qwerty-outbox/stylesheet`, and `qwerty-theme`'s `stylesheet`, `maps`, `carousel`, and `podcast`.
+`bundles:` names a folder and a content type. Emissary's `populateBundle` concatenates **every** file in that folder, dotfiles included, skipping only subdirectories, and minifies HTML, CSS, and JavaScript bundles. A stray `README.md`, `.DS_Store`, or editor backup ships inside the served bundle. The bundle folders are `qwerty-article/stylesheet`, `qwerty-outbox/stylesheet`, and `qwerty-theme`'s `stylesheet`, `maps`, `carousel`, `podcast`, and `streams`.
 
 **A bundle's URL names the template by ID, never by role:** `/.templates/qwerty-outbox/stylesheet`. `/.templates/user-outbox/stylesheet` finds Emissary's own `user-outbox`, which has no bundles, and answers 404.
 
@@ -161,6 +161,18 @@ Every item modal (photo, episode, place, timeline entry, event, and Emissary's N
 - **Past the first or last photo, the keys go to the neighboring post,** by clicking the figure's hidden `a.qwerty-carousel-post-prev` and `-next`, which the server computes in the gallery's order and `?tag=` filter with `Siblings`. Swipes and buttons stay within the photos.
 - **`photo-figure` takes `(array $builder $mode)`.** In `"modal"` mode the neighbor links re-open the modal; in `"page"` mode they load the next page.
 - **The keys drive the carousel in `#modal` when one is open,** otherwise the one in `<main>`, and never while focus is in a text field.
+
+## The Notifications badge follows a durable stream, and falls back to SSE
+
+`navigation-desktop.html` refreshes `#nav-notifications-badge` on `qwerty:notifications from:window`, which `qwerty-theme/streams/qwerty-streams.js` (the `streams` bundle) fires. The script reads Emissary's `/@me/streams/notifications`, a Durable Streams read endpoint (Emissary's `tools/durablestream` and `handler/stream_notifications.go`), and saves each offset the stream returns in `localStorage`, so a tab that slept, a phone that backgrounded the page, or a dropped connection asks for exactly what it missed, and one event covers all of it. The old `sse:message` from `/@me/sse/notifications` reached only browsers connected to the server that saved the notification; the stream is read from MongoDB, so every server serves every entry.
+
+- **One connection per stream URL, for the whole page.** Any element with `data-qwerty-stream` names a stream, `data-qwerty-stream-event` the window event, and `data-qwerty-stream-fallback` the older SSE route. Elements that htmx swaps in are picked up on `htmx:load`, and a second element naming the same URL adds nothing.
+- **Its own reconnect, never EventSource's.** Emissary closes each SSE connection after about a minute, and EventSource would reopen the same URL with the old offset and replay what was already delivered. The script closes the EventSource on every `error` and reopens it at the newest offset; a connection that never delivered a `control` event backs off from 1s to 30s and re-checks the stream first.
+- **Saved offsets are keyed by account.** Every account reads its own stream at the same URL, so `data-qwerty-stream-owner` carries the signed-in account's ID (`{{.AuthenticatedID.Hex}}`) and the script stores each offset under owner and URL. Keyed by URL alone, a second person signing in to the same browser resumed the first person's stream position.
+- **410 means the saved offset is gone** (behind the 200 entries Emissary keeps, or a log that was deleted and started again). The script forgets it, fires one event so the badge refreshes, and starts again at `now`.
+- **A 404 or 405 means an Emissary without the stream,** and the script follows `data-qwerty-stream-fallback` with a plain EventSource instead, firing the same event. So this package works on both, and the template needs no version check.
+- **Offsets are opaque.** Never parse or compare one in the script; send back exactly what the server returned.
+- **`tests/playwright/streams.spec.mjs` drives it** against `server.mjs`, which serves the stream as Emissary does, per test by cookie: live entries, catching up after missed entries, a dropped offset, the server's periodic reconnect, the fallback, and two accounts on one browser. Its fixture replaces `{{.AuthenticatedID.Hex}}` with `?owner=`.
 
 ## Podcast episodes play from one delegated script
 
