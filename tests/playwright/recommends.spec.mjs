@@ -99,3 +99,37 @@ test.describe("after subscribing", () => {
 		await expect(page.getByRole("heading", { name: "The Slow Hour recommends" })).toHaveCount(0)
 	})
 })
+
+test.describe("after a Fediverse follow", () => {
+
+	// intent fires camper:intent from a button, as CamperJS does before it opens the visitor's own server
+	async function intent(page, which, kind) {
+		await page.locator(`[data-follow=${which}]`).evaluate((button, kind) => {
+			button.dispatchEvent(new CustomEvent("camper:intent", { bubbles: true, cancelable: true, detail: { url: "https://home.example/follow", intent: kind, username: "@reader@home.example" } }))
+		}, kind)
+	}
+
+	test("following this profile opens its recommendations, worded so the follow is not claimed done", async ({ page }) => {
+		await page.goto("/@publication/follow")
+		await intent(page, "this", "follow")
+
+		const modal = page.locator("#modal")
+		await expect(modal.getByRole("heading", { name: "The Slow Hour recommends" })).toBeVisible()
+		await expect(modal).toContainText("Finish following The Slow Hour in the window that opened")
+		await expect(modal).not.toContainText("You’re subscribed")
+		await expect(modal.locator("input[type=checkbox]")).toHaveCount(0)
+	})
+
+	test("another profile's follow, or an intent that is not a follow, opens nothing", async ({ page }) => {
+		const requests = []
+		page.on("request", (request) => { if (request.url().includes("/recommends")) requests.push(request.url()) })
+		await page.goto("/@publication/follow")
+
+		await intent(page, "other", "follow")
+		await intent(page, "this", "like")
+		await page.waitForTimeout(800)
+
+		expect(requests).toEqual([])
+		await expect(page.locator("#modal")).toHaveCount(0)
+	})
+})

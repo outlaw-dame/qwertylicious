@@ -802,6 +802,14 @@ function welcomeOpener() {
 	return source.match(/<div hx-get="\/@\{\{\.UserID\}\}\/recommends\?after=subscribe"[^>]*><\/div>/)[0].replaceAll("{{.UserID}}", "publication")
 }
 
+// followOpener is qwerty-outbox/outbox.html's listener for a CamperJS follow of this profile, read from the template, for the
+// publication "publication" at https://example.test/@publication
+function followOpener() {
+	const source = stripComments(read(join(qwerty, "qwerty-outbox/outbox.html")))
+	return source.match(/<div hidden data-object="\{\{\.Permalink\}\}"[\s\S]*?end"><\/div>/)[0]
+		.replaceAll("{{.Permalink}}", "https://example.test/@publication").replaceAll("{{.UserID}}", "publication")
+}
+
 // recommendsPosts holds what the Recommends list posted since the spec last read it, for each test by its "recommends" cookie,
 // so tests running at once never read each other's posts
 const recommendsPosts = new Map()
@@ -833,6 +841,10 @@ const routes = {
 	"/tabs": () => ["text/html", page(read(join(here, "fixtures/tabs.html")))],
 	"/recommends": () => ["text/html", page(read(join(here, "fixtures/recommends.html")))],
 	"/@publication": () => ["text/html", page(`<main><h1>The Slow Hour</h1>${welcomeOpener()}</main><aside></aside>`)],
+	"/@publication/follow": () => ["text/html", page(`<main><h1>The Slow Hour</h1>
+		<div data-camper-object="https://example.test/@publication"><button type="button" data-follow="this">Follow The Slow Hour</button></div>
+		<div data-camper-object="https://example.test/@someone-else"><button type="button" data-follow="other">Follow someone else</button></div>
+		${followOpener()}</main><aside></aside>`)],
 	"/editorjs": () => ["text/html", page(visualEditor(join(qwerty, "qwerty-article/edit-content-editorjs.html")))],
 	"/editorjs-emissary": () => ["text/html", page(visualEditor(join(templates, "stream-article-editorjs/editor.html")))],
 	"/@author": () => ["text/html", page(`<div hx-target="main" hx-swap="innerHTML"><main>${profileArticles()}</main></div>`)],
@@ -1108,6 +1120,11 @@ createServer(async (request, response) => {
 	// The after-subscribe sheet: the Recommends modal, with the headers as-modal sends
 	if (path == "/@publication/recommends" && url.searchParams.get("after") == "subscribe") {
 		return htmlResponse(response, read(join(here, "fixtures/recommends-modal.html")), modalHeaders)
+	}
+
+	// The list after a Fediverse follow, as the recommends action draws it with ?after=follow
+	if (path == "/@publication/recommends" && url.searchParams.get("after") == "follow") {
+		return htmlResponse(response, read(join(here, "fixtures/recommends-follow-modal.html")), modalHeaders)
 	}
 
 	// The Recommends settings list: each change keeps what it posted, by name and in order, and answers with nothing to swap

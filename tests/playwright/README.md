@@ -52,6 +52,8 @@ npx playwright show-report        # the HTML report of the last run
 | `/recommends/posts` | What the test's list posted since it last asked, then forgets it |
 | `/@publication` | A publication's page with `outbox.html`'s after-subscribe opener, read from the template |
 | `/@publication/recommends?after=subscribe` | The after-subscribe sheet, from `fixtures/recommends-modal.html`, with the headers `as-modal` sends |
+| `/@publication/follow` | Two follow buttons, one for this profile and one for another, beside `outbox.html`'s CamperJS follow listener, read from the template |
+| `/@publication/recommends?after=follow` | The list after a Fediverse follow, from `fixtures/recommends-follow-modal.html` |
 | `/seed`, `/posts/{id}` | A post stored from JSON, and a post's files in rank order, for the photo spec |
 | `/editorjs` | `qwerty-article/edit-content-editorjs.html` for a new Article, read from the template itself |
 | `/editorjs-emissary` | Emissary's `stream-article-editorjs/editor.html`, the same way |

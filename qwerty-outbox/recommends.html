@@ -1,7 +1,9 @@
 <!-- recommends: a publication's Recommends list, drawn as a modal over its profile by the recommends action.
      With ?after=subscribe it is the after-subscribe sheet: the same list, headed "You're subscribed", which outbox.html opens
-     when a checkout returns with ?welcome=subscribed (see AGENTS.md). The rows are recommends-rows.html. -->
+     when a checkout returns with ?welcome=subscribed. With ?after=follow it follows a Fediverse follow, which finishes on the
+     visitor's own server, so it never says the follow is done (see AGENTS.md). The rows are recommends-rows.html. -->
 {{- $after := eq "subscribe" (.QueryParam "after") -}}
+{{- $afterFollow := eq "follow" (.QueryParam "after") -}}
 {{- $name := .RecommendsName -}}
 
 <div class="align-center margin-bottom">
@@ -10,6 +12,10 @@
 		<div class="text-gray margin-top-sm">You’re subscribed to {{.DisplayName}}</div>
 		<h1 id="modal-title" class="text-xl bold margin-top-xs margin-bottom-xs">{{.DisplayName}} recommends</h1>
 		<p class="text-sm text-gray margin-top-sm">Subscribe free to any of them, and upgrade later where there are paid posts. Nothing is picked for you.</p>
+	{{- else if $afterFollow -}}
+		<div class="recommends-icon recommends-icon-lg margin-auto" aria-hidden="true">{{icon "thumbs-up"}}</div>
+		<h1 id="modal-title" class="text-xl bold margin-top-sm margin-bottom-xs">{{.DisplayName}} recommends</h1>
+		<p class="text-sm text-gray margin-top-sm">Finish following {{.DisplayName}} in the window that opened. While you’re there, here’s who they recommend. Nothing is picked for you.</p>
 	{{- else -}}
 		<div class="recommends-icon recommends-icon-lg margin-auto" aria-hidden="true">{{icon "thumbs-up"}}</div>
 		<h1 id="modal-title" class="text-xl bold margin-top-sm margin-bottom-xs">{{if ne "" $name}}{{$name}}{{else}}Recommends{{end}}</h1>
@@ -24,5 +30,5 @@
 {{- template "recommends-rows" . -}}
 
 <div class="margin-top">
-	<button type="button" script="on click trigger closeModal">{{if $after}}Done{{else}}Close{{end}}</button>
+	<button type="button" script="on click trigger closeModal">{{if or $after $afterFollow}}Done{{else}}Close{{end}}</button>
 </div>
