@@ -5,7 +5,7 @@
 	model: Stream
 	containedBy: ["outbox"]
 	extends: ["qwerty-common"]
-	label: Qwertylicious Collection
+	label: Qwertylicious Artifact
 	description: A tab on a Qwertylicious profile that groups the author's Articles, photos, places, or events
 	icon: collection
 	childSortType: rank
@@ -20,7 +20,7 @@
 			summary: {type:"string", format:"markdown", maxLength:2048}
 			// "everyone" or "nobody", set by the allowReplies toggle; items inherit it with their sharing
 			replyPolicy: {type:"string", enum:["", "everyone", "nobody"]}
-			// Emissary's virtual toggle over replyPolicy (TRUE is "everyone"), for Edit Collection forms
+			// Emissary's virtual toggle over replyPolicy (TRUE is "everyone"), for Edit Artifact forms
 			allowReplies: {type:"boolean"}
 			// A Map's default center: Los Angeles at creation, then set in Edit Map
 			location: {type:"object", properties: {
@@ -53,14 +53,14 @@
 	states: {
 		default: {
 			label: Default
-			description: Visible to the people this collection is shared with
+			description: Visible to the people this artifact is shared with
 		}
 	}
 
 	roles: {
 		viewer: {
 			label: Viewer
-			description: Can see this collection and the Articles in it
+			description: Can see this artifact and the Articles in it
 		}
 		// Set by paid-access, and copied to every Article (shareWithChildren), whose view-premium reads it
 		subscriber: {
@@ -71,7 +71,7 @@
 
 	actions: {
 
-		// Add a Collection: a modal through the outbox's add-collection, which saves nothing until the form posts
+		// Add an Artifact: a modal through the outbox's add-collection, which saves nothing until the form posts
 		create: {
 			roles: ["author"]
 			steps: [
@@ -83,7 +83,7 @@
 							do: "edit"
 							form: {
 								type: layout-vertical
-								label: "+ Add a Collection"
+								label: "+ Add an Artifact"
 								children: [
 									{type:"radio-button-group", path:"data.layout", options:{provider:"qwerty-collection.layoutsWithoutNotes"}}
 								]
@@ -98,7 +98,7 @@
 							do: "edit"
 							form: {
 								type: layout-vertical
-								label: "+ Add a Collection"
+								label: "+ Add an Artifact"
 								children: [
 									{type:"radio-button-group", path:"data.layout", options:{provider:"qwerty-collection.layouts"}}
 								]
@@ -115,7 +115,7 @@
 						{do:"set-data", values:{"location.formatted":"Los Angeles, CA"}}
 						{do:"set-data", values:{"location.latitude":"34.0522", "location.longitude":"-118.2437"}}
 					]}
-					// The form asks only for the format, so the new tab is named after it.  Edit Collection renames it.
+					// The form asks only for the format, so the new tab is named after it.  Edit Artifact renames it.
 					{do:"set-data", values:{"label":"{{with .Data `layout`}}{{if eq . `gallery`}}Photos{{else if eq . `podcast`}}Podcast{{else if eq . `timeline`}}Timeline{{else if eq . `calendar`}}Calendar{{else if eq . `map`}}Map{{else if eq . `notes`}}Notes{{else if eq . `about`}}About{{else}}Articles{{end}}{{end}}"}}
 					{do:"save", comment:"Created"}
 				]}
@@ -170,7 +170,7 @@
 			]
 		}
 
-		// Edit Collection: a modal holding the Delete link; a collection never changes kind (see AGENTS.md)
+		// Edit Artifact: a modal holding the Delete link; a collection never changes kind (see AGENTS.md)
 		settings: {
 			roles: ["author"]
 			steps: [
@@ -205,7 +205,7 @@
 							{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
 							{type:"textarea", path:"summary", label:"Description", description:"Shown at the top of your Notes.  Markdown is okay. (PUBLIC)", options:{rows:12}}
 							{type:"toggle", path:"data.hardWraps", options:{false-text:"Keep line breaks as typed?", true-text:"Keeping line breaks as typed."}}
-							{type:"toggle", path:"allowReplies", options:{text:"Allow Replies to all Notes in this collection"}}
+							{type:"toggle", path:"allowReplies", options:{text:"Allow Replies to all Notes in this artifact"}}
 						]
 					}
 				}
@@ -259,7 +259,7 @@
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
 									{type:"select", path:"data.sortDirection", label:"Sort", options:{provider:"qwerty-collection.sortDirections", required:true}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow Replies to all Episodes in this collection"}}
+									{type:"toggle", path:"allowReplies", options:{text:"Allow Replies to all Episodes in this artifact"}}
 								]
 							}
 							{
@@ -295,14 +295,14 @@
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
 									{type:"select", path:"data.sortType", label:"Sort", description:"Custom lets you drag photos into any order.", options:{provider:"qwerty-collection.sortTypes", required:true}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all photos in this collection"}}
+									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all photos in this artifact"}}
 								]
 							}
 							{
 								type: layout-vertical
 								label: Description
 								children: [
-									{type:"textarea", path:"summary", description:"Shown at the top of this collection.  Markdown is okay. (PUBLIC)", options:{rows:12}}
+									{type:"textarea", path:"summary", description:"Shown at the top of this artifact.  Markdown is okay. (PUBLIC)", options:{rows:12}}
 									{type:"toggle", path:"data.hardWraps", options:{false-text:"Keep line breaks as typed?", true-text:"Keeping line breaks as typed."}}
 								]
 							}
@@ -310,7 +310,7 @@
 								type: layout-vertical
 								label: Hashtags
 								children: [
-									{type:"label", description:"These labels appear as filters at the top of the collection page, and will match on the hashtags of the items within it."}
+									{type:"label", description:"These labels appear as filters at the top of the artifact page, and will match on the hashtags of the items within it."}
 									{type:"list", path:"data.tags", options:{add-label:"Add a Label"}}
 								]
 							}
@@ -338,14 +338,14 @@
 								label: General
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow Replies to all Places in this collection"}}
+									{type:"toggle", path:"allowReplies", options:{text:"Allow Replies to all Places in this artifact"}}
 								]
 							}
 							{
 								type: layout-vertical
 								label: Description
 								children: [
-									{type:"textarea", path:"summary", description:"Shown at the top of this collection.  Markdown is okay. (PUBLIC)", options:{rows:12}}
+									{type:"textarea", path:"summary", description:"Shown at the top of this artifact.  Markdown is okay. (PUBLIC)", options:{rows:12}}
 									{type:"toggle", path:"data.hardWraps", options:{false-text:"Keep line breaks as typed?", true-text:"Keeping line breaks as typed."}}
 								]
 							}
@@ -353,7 +353,7 @@
 								type: layout-vertical
 								label: Hashtags
 								children: [
-									{type:"label", description:"These labels appear as filters at the top of the collection page, and will match on the hashtags of the items within it."}
+									{type:"label", description:"These labels appear as filters at the top of the artifact page, and will match on the hashtags of the items within it."}
 									{type:"list", path:"data.tags", options:{add-label:"Add a Label"}}
 								]
 							}
@@ -390,14 +390,14 @@
 								label: General
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all events in this collection"}}
+									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all events in this artifact"}}
 								]
 							}
 							{
 								type: layout-vertical
 								label: Description
 								children: [
-									{type:"textarea", path:"summary", description:"Shown at the top of this collection.  Markdown is okay. (PUBLIC)", options:{rows:12}}
+									{type:"textarea", path:"summary", description:"Shown at the top of this artifact.  Markdown is okay. (PUBLIC)", options:{rows:12}}
 									{type:"toggle", path:"data.hardWraps", options:{false-text:"Keep line breaks as typed?", true-text:"Keeping line breaks as typed."}}
 								]
 							}
@@ -405,7 +405,7 @@
 								type: layout-vertical
 								label: Hashtags
 								children: [
-									{type:"label", description:"These labels appear as filters at the top of the collection page, and will match on the hashtags of the items within it."}
+									{type:"label", description:"These labels appear as filters at the top of the artifact page, and will match on the hashtags of the items within it."}
 									{type:"list", path:"data.tags", options:{add-label:"Add a Label"}}
 								]
 							}
@@ -439,15 +439,15 @@
 								type: layout-vertical
 								label: General
 								children: [
-									{type:"text", path:"label", label:"Name", description:"Shown as this collection's tab on your profile. (PUBLIC)", options:{required:true, autocomplete:"off"}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all events in this collection"}}
+									{type:"text", path:"label", label:"Name", description:"Shown as this artifact's tab on your profile. (PUBLIC)", options:{required:true, autocomplete:"off"}}
+									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all events in this artifact"}}
 								]
 							}
 							{
 								type: layout-vertical
 								label: Description
 								children: [
-									{type:"textarea", path:"summary", description:"Shown at the top of this collection.  Markdown is okay. (PUBLIC)", options:{rows:12}}
+									{type:"textarea", path:"summary", description:"Shown at the top of this artifact.  Markdown is okay. (PUBLIC)", options:{rows:12}}
 									{type:"toggle", path:"data.hardWraps", options:{false-text:"Keep line breaks as typed?", true-text:"Keeping line breaks as typed."}}
 								]
 							}
@@ -455,7 +455,7 @@
 								type: layout-vertical
 								label: Hashtags
 								children: [
-									{type:"label", description:"These labels appear as filters at the top of the collection page, and will match on the hashtags of the items within it."}
+									{type:"label", description:"These labels appear as filters at the top of the artifact page, and will match on the hashtags of the items within it."}
 									{type:"list", path:"data.tags", options:{add-label:"Add a Label"}}
 								]
 							}
@@ -482,16 +482,16 @@
 								type: layout-vertical
 								label: General
 								children: [
-									{type:"text", path:"label", label:"Name", description:"Shown as this collection's tab on your profile. (PUBLIC)", options:{required:true, autocomplete:"off"}}
+									{type:"text", path:"label", label:"Name", description:"Shown as this artifact's tab on your profile. (PUBLIC)", options:{required:true, autocomplete:"off"}}
 									{type:"select", path:"data.sortType", label:"Sort", description:"Custom lets you drag articles into any order.", options:{provider:"qwerty-collection.sortTypes", required:true}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all articles in this collection"}}
+									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all articles in this artifact"}}
 								]
 							}
 							{
 								type: layout-vertical
 								label: Description
 								children: [
-									{type:"textarea", path:"summary", description:"Shown at the top of this collection.  Markdown is okay. (PUBLIC)", options:{rows:12}}
+									{type:"textarea", path:"summary", description:"Shown at the top of this artifact.  Markdown is okay. (PUBLIC)", options:{rows:12}}
 									{type:"toggle", path:"data.hardWraps", options:{false-text:"Keep line breaks as typed?", true-text:"Keeping line breaks as typed."}}
 								]
 							}
@@ -499,7 +499,7 @@
 								type: layout-vertical
 								label: Hashtags
 								children: [
-									{type:"label", description:"These labels appear as filters at the top of the collection page, and will match on the hashtags of the items within it."}
+									{type:"label", description:"These labels appear as filters at the top of the artifact page, and will match on the hashtags of the items within it."}
 									{type:"list", path:"data.tags", options:{add-label:"Add a Label"}}
 								]
 							}
@@ -527,18 +527,18 @@
 				{do:"as-modal", steps: [
 					// The subheading names what this format holds, as the reply toggles do
 					{do:"if", condition:"{{eq (.Data `layout`) `gallery`}}", then:[
-						{do:"set-circle-sharing", role:"viewer", title:"Who Can See This Collection?", message:"Select which people can see the photos in this collection."}
+						{do:"set-circle-sharing", role:"viewer", title:"Who Can See This Artifact?", message:"Select which people can see the photos in this artifact."}
 					], else:[
 						{do:"if", condition:"{{eq (.Data `layout`) `map`}}", then:[
-							{do:"set-circle-sharing", role:"viewer", title:"Who Can See This Collection?", message:"Select which people can see the places in this collection."}
+							{do:"set-circle-sharing", role:"viewer", title:"Who Can See This Artifact?", message:"Select which people can see the places in this artifact."}
 						], else:[
 							{do:"if", condition:"{{in (.Data `layout`) `timeline` `calendar`}}", then:[
-								{do:"set-circle-sharing", role:"viewer", title:"Who Can See This Collection?", message:"Select which people can see the events in this collection."}
+								{do:"set-circle-sharing", role:"viewer", title:"Who Can See This Artifact?", message:"Select which people can see the events in this artifact."}
 							], else:[
 								{do:"if", condition:"{{eq (.Data `layout`) `podcast`}}", then:[
-									{do:"set-circle-sharing", role:"viewer", title:"Who Can See This Collection?", message:"Select which people can see the episodes in this collection."}
+									{do:"set-circle-sharing", role:"viewer", title:"Who Can See This Artifact?", message:"Select which people can see the episodes in this artifact."}
 								], else:[
-									{do:"set-circle-sharing", role:"viewer", title:"Who Can See This Collection?", message:"Select which people can see the articles in this collection."}
+									{do:"set-circle-sharing", role:"viewer", title:"Who Can See This Artifact?", message:"Select which people can see the articles in this artifact."}
 								]}
 							]}
 						]}
@@ -560,7 +560,7 @@
 				// RULE: no refresh-page.  This modal opens from the Article editor, which reloads itself on
 				// refreshPage and would throw away unsaved text; nothing on the editor shows this setting.
 				{do:"as-modal", steps: [
-					{do:"set-circle-sharing", role:"subscriber", title:"Who Can Read Paid Articles?", message:"Members of these Circles can read the part of each Article below its Paywall. An Article without a Paywall stays free for everyone who can see this collection."}
+					{do:"set-circle-sharing", role:"subscriber", title:"Who Can Read Paid Articles?", message:"Members of these Circles can read the part of each Article below its Paywall. An Article without a Paywall stays free for everyone who can see this artifact."}
 					{do:"save", comment:"Paid access updated"}
 				]}
 			]
@@ -616,7 +616,7 @@
 			roles: ["author"]
 			steps: [
 				// The Notes and About collections hold nothing, so deleting one only hides its tab (§1.7)
-				{do:"delete", title:"Delete '{{.Label}}'?", message:"{{if eq (.Data `layout`) `notes`}}Hide this collection from my profile page.  Existing notes will not be deleted.{{else if eq (.Data `layout`) `about`}}Hide this collection from my profile page.  Your About Me message will not be deleted.{{else}}This deletes the collection and all {{.ChildrenWithDrafts.Count}} items in it, drafts included.  There is NO UNDO.{{end}}"}
+				{do:"delete", title:"Delete '{{.Label}}'?", message:"{{if eq (.Data `layout`) `notes`}}Hide this artifact from my profile page.  Existing notes will not be deleted.{{else if eq (.Data `layout`) `about`}}Hide this artifact from my profile page.  Your About Me message will not be deleted.{{else}}This deletes the artifact and all {{.ChildrenWithDrafts.Count}} items in it, drafts included.  There is NO UNDO.{{end}}"}
 				{do:"forward-to", url:"/@me"}
 			]
 		}

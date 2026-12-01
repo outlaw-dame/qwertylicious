@@ -19,7 +19,7 @@
 {{- else -}}
 
 {{- $canEdit := .UserCan "settings" -}}
-{{- $empty := "This collection holds your articles, each one on its own page.  Write your first one now." -}}
+{{- $empty := "This artifact holds your articles, each one on its own page.  Write your first one now." -}}
 
 <!-- The collection's own hashtags are its filters, in the author's order, collected by range (see AGENTS.md) -->
 {{- $tags := split "" "," -}}

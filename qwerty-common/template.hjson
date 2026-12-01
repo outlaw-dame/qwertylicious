@@ -42,7 +42,7 @@
 			{label:"About", value:"about", icon:"person", description:"Your About Me message, from your profile settings"}
 		]
 
-		// Add a Collection offers these once the profile has its one Notes collection.  Keep them in step with layouts.
+		// Add an Artifact offers these once the profile has its one Notes collection.  Keep them in step with layouts.
 		layoutsWithoutNotes: [
 			{label:"Articles", value:"column-3", icon:"journal-text", description:"Long-form posts, shown as cards"}
 			{label:"Photos", value:"gallery", icon:"images", description:"A grid of photos, newest first"}
@@ -53,7 +53,7 @@
 			{label:"About", value:"about", icon:"person", description:"Your About Me message, from your profile settings"}
 		]
 
-		// Edit Collection offers these to an Article collection, so its format can change only among the ones that hold Articles
+		// Edit Artifact offers these to an Article collection, so its format can change only among the ones that hold Articles
 		articleLayouts: [
 			{label:"1x Column", value:"column-1", icon:"view-stacked", description:"Large cards take up the full page width"}
 			{label:"2x Columns", value:"column-2", icon:"grid", description:"Medium cards are arranged in two columns"}

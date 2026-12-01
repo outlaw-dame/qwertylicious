@@ -134,7 +134,7 @@
 			roles: ["self"]
 			steps: [
 				{do:"if", condition:"{{ge (len (.Outbox.Where `templateId` `qwerty-collection`).Slice) 8}}", then:[
-					{do:"inline-error", message:"You have 8 collections, the most a profile can hold."}
+					{do:"inline-error", message:"You have 8 artifacts, the most a profile can hold."}
 					{do:"as-modal", steps:[
 						{do:"view-html", file:"collections-full"}
 					]}
@@ -145,7 +145,7 @@
 					style: inline
 					location: outbox
 					template: qwerty-collection
-					title: + Add a Collection
+					title: + Add an Artifact
 				}
 			]
 		}
@@ -318,7 +318,7 @@
 			]
 		}
 
-		// base-outbox's ?tab= switch plus Collections and Stylesheet; an override replaces the whole action, so keep its cases
+		// base-outbox's ?tab= switch plus Artifacts (the collections case) and Stylesheet; an override replaces the whole action, so keep its cases
 		settings-general: {
 			roles: ["self"]
 			steps: [
@@ -331,7 +331,7 @@
 			]
 		}
 
-		// The Collections tab of Settings → Profile, after base-outbox's Links tab
+		// The Artifacts tab of Settings → Profile, after base-outbox's Links tab
 		settings-collections: {
 			roles: ["self"]
 			steps: [
@@ -348,7 +348,7 @@
 			]
 		}
 
-		// The Stylesheet tab of Settings → Profile, after Collections
+		// The Stylesheet tab of Settings → Profile, after Artifacts
 		settings-stylesheet: {
 			roles: ["self"]
 			steps: [
