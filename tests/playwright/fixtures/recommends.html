@@ -1,5 +1,6 @@
-<!-- qwerty-outbox/settings-recommends-list.html as Emissary renders it for an owner with three rows: two shown, and one that
-     opted out of being recommended, which only the owner sees. Keep it in step with the template. -->
+<!-- qwerty-outbox/settings-recommends-list.html as Emissary renders it for an owner with three rows: two shown (one shared with
+     other servers, one still waiting for consent), and one that opted out of being recommended, which only the owner sees. Then
+     settings-featured-in.html with two Collections on other servers. Keep both in step with the templates. -->
 <div class="card border padding">
 <div id="recommends-list">
 
@@ -27,6 +28,7 @@
 							<span class="recommends-avatar recommends-avatar-sm"></span>
 							<a href="https://example.social/users/noor" class="bold">Marginalia</a>
 						</div>
+						<div class="recommends-consent text-sm" data-consent="authorized"><span aria-hidden="true"><i class="bi bi-check-circle"></i></span> Shared with other servers too</div>
 						<form hx-post="/@me/recommends-update" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" class="margin-top-xs">
 							<input type="hidden" name="recommendationId" value="r-noor">
 							<label for="recommends-note-r-noor" class="text-sm text-gray">Your note</label>
@@ -51,6 +53,7 @@
 							<span class="recommends-avatar recommends-avatar-sm"></span>
 							<a href="https://example.social/users/theo" class="bold">Field Notes</a>
 						</div>
+						<div class="recommends-consent text-sm" data-consent="pending"><span aria-hidden="true"><i class="bi bi-clock"></i></span> Asked to share with other servers. Shown here meanwhile</div>
 						<form hx-post="/@me/recommends-update" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" class="margin-top-xs">
 							<input type="hidden" name="recommendationId" value="r-theo">
 							<label for="recommends-note-r-theo" class="text-sm text-gray">Your note</label>
@@ -90,5 +93,36 @@
 		</table>
 	</div>
 
+</div>
+
+<div id="featured-in">
+	<h2 class="text-lg bold">Collections you’re in</h2>
+	<p class="text-gray margin-top-none">Lists on other servers that you agreed to be in. If you remove yourself, their server is told, and they can’t add you again with this agreement.</p>
+	<div class="recommends-card margin-bottom-sm" data-featured-in="fa-1">
+		<span class="recommends-avatar"></span>
+		<div class="flex-grow">
+			<a href="https://remote.example/users/alice/featured/23" class="bold">Essayists worth your time</a>
+			<div class="text-sm text-gray">By <a href="https://remote.example/users/alice">Alice</a></div>
+			<div class="flex-row flex-align-center margin-top-sm">
+				<form hx-post="/@me/featured-in-remove" hx-target="#featured-in" hx-swap="outerHTML" hx-push-url="false" hx-confirm="Remove yourself from Essayists worth your time? Their server is told, and the list can’t include you again with this agreement.">
+					<input type="hidden" name="featureAuthorizationId" value="fa-1">
+					<button type="submit" class="text-sm" aria-label="Remove me from Essayists worth your time">Remove me</button>
+				</form>
+			</div>
+		</div>
+	</div>
+	<div class="recommends-card margin-bottom-sm" data-featured-in="fa-2">
+		<span class="recommends-avatar"></span>
+		<div class="flex-grow">
+			<a href="https://other.example/c/9" class="bold">Local news</a>
+			<div class="text-sm text-gray">By <a href="https://other.example/u/bea">Bea</a></div>
+			<div class="flex-row flex-align-center margin-top-sm">
+				<form hx-post="/@me/featured-in-remove" hx-target="#featured-in" hx-swap="outerHTML" hx-push-url="false" hx-confirm="Remove yourself from Local news? Their server is told, and the list can’t include you again with this agreement.">
+					<input type="hidden" name="featureAuthorizationId" value="fa-2">
+					<button type="submit" class="text-sm" aria-label="Remove me from Local news">Remove me</button>
+				</form>
+			</div>
+		</div>
+	</div>
 </div>
 </div>

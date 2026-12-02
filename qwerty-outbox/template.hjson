@@ -440,6 +440,15 @@
 			]
 		}
 
+		// Remove me, for a Collection on another server (FEP-7aa9): revokes the agreement and tells that server
+		featured-in-remove: {
+			roles: ["self"]
+			steps: [
+				{do:"remove-feature-self"}
+				{do:"view-html", file:"settings-featured-in", method:"post"}
+			]
+		}
+
 		// The Stylesheet tab of Settings → Profile, after Artifacts
 		settings-stylesheet: {
 			roles: ["self"]

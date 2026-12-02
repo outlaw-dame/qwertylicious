@@ -1,5 +1,6 @@
 // A publication's Recommends list in Settings: each change posts only what it means to (see AGENTS.md, "A publication's
-// Recommends list is Emissary's"), and an opted-out row is drawn in a recessed box with no border.
+// Recommends list is Emissary's"), an opted-out row is drawn in a recessed box with no border, each shown row says whether
+// other servers see it, and Remove me from a Collection on another server posts only that agreement.
 // Each runs in Chromium and WebKit, light and dark (playwright.config.mjs).
 import { test, expect } from "@playwright/test"
 import { rgba } from "./helpers.mjs"
@@ -58,6 +59,24 @@ test.describe("recommends settings", () => {
 		const [remove] = await posts(page)
 		expect(remove.action).toBe("delete")
 		expect(remove.posted).toEqual({ recommendationId: ["r-marco"] })
+	})
+
+	test("each shown row says whether other servers see it too, and an opted-out row does not", async ({ page }) => {
+		await expect(page.locator("[data-row=noor] .recommends-consent")).toHaveAttribute("data-consent", "authorized")
+		await expect(page.locator("[data-row=theo] .recommends-consent")).toHaveAttribute("data-consent", "pending")
+		await expect(page.locator("[data-row=theo] .recommends-consent")).toContainText("Shown here meanwhile")
+		await expect(page.locator("[data-row=marco] .recommends-consent")).toHaveCount(0)
+	})
+
+	test("Remove me from a Collection on another server posts only that agreement's id, after a confirm", async ({ page }) => {
+		const posted = page.waitForResponse((response) => response.url().endsWith("/@me/featured-in-remove") && response.request().method() == "POST")
+		page.once("dialog", (dialog) => dialog.accept())
+		await page.getByRole("button", { name: "Remove me from Local news" }).click()
+		await posted
+
+		const [remove] = await posts(page)
+		expect(remove.action).toBe("featured-in-remove")
+		expect(remove.posted).toEqual({ featureAuthorizationId: ["fa-2"] })
 	})
 
 	test("an opted-out row sits in a recessed box with no border, unlike the card around it", async ({ page }) => {

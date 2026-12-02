@@ -1,7 +1,8 @@
 <!-- settings-recommends-list: the owner's entries, and the form that adds one. Every recommends-* action answers with this
      fragment, which replaces #recommends-list.
      RULE: the rows are not inside a form. Each row's Save and Remove are forms of their own, and the order posts through
-     hx-include=".recommends-key", so it sends only the drag handles' hidden inputs, in the order on screen (see AGENTS.md). -->
+     hx-include=".recommends-key", so it sends only the drag handles' hidden inputs, in the order on screen (see AGENTS.md).
+     A row's consent line says whether other servers see it in the published Collection (FEP-7aa9); this profile always does. -->
 {{- $items := .Recommendations -}}
 
 <div id="recommends-list">
@@ -39,6 +40,17 @@
 									{{- end -}}
 									<a href="{{.ActorID}}" class="bold">{{$name}}</a>
 								</div>
+
+								{{- if not .IsHidden -}}
+									<!-- RULE: every row shows on this profile; the consent state says only whether other servers see it too (see AGENTS.md) -->
+									{{- if .IsFeatureAuthorized -}}
+										<div class="recommends-consent text-sm" data-consent="authorized"><span aria-hidden="true">{{icon "check-circle"}}</span> Shared with other servers too</div>
+									{{- else if .IsFeaturePending -}}
+										<div class="recommends-consent text-sm" data-consent="pending"><span aria-hidden="true">{{icon "clock"}}</span> Asked to share with other servers. Shown here meanwhile</div>
+									{{- else if .IsFeatureRefused -}}
+										<div class="recommends-consent text-sm" data-consent="refused"><span aria-hidden="true">{{icon "info"}}</span> Shown here only. They didn’t agree to be shared with other servers</div>
+									{{- end -}}
+								{{- end -}}
 
 								{{- if .IsHidden -}}
 									<!-- RULE: only the owner sees this row; everyone else's list leaves it out (see AGENTS.md) -->

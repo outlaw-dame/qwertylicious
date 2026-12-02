@@ -1,5 +1,5 @@
 <!-- The Recommends tab of Settings > Profile: the publication's own list (name, description, and entries), then the lists that
-     recommend this User. Each part reloads itself after a change, so nothing here reloads the page. -->
+     recommend this User, then the Collections on other servers that feature them. Each part reloads itself after a change, so nothing here reloads the page. -->
 {{- template "settings-tabs" . -}}
 
 <div class="card border padding transition-main-card">
@@ -16,4 +16,5 @@
 	{{- end -}}
 
 	{{- template "settings-recommending-me" . -}}
+	{{- template "settings-featured-in" . -}}
 </div>
