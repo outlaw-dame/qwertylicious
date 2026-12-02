@@ -1211,15 +1211,15 @@ createServer(async (request, response) => {
 		return htmlResponse(response, read(join(here, "fixtures/recommends-follow-modal.html")), modalHeaders)
 	}
 
-	// The Recommends settings list: each change keeps what it posted, by name and in order, and answers with nothing to swap
-	const recommends = path.match(/^\/@me\/recommends-(sort|update|delete)$/)
+	// The Recommends settings list, and the Collections you are in: each change keeps what it posted, by name and in order, and answers with nothing to swap
+	const recommends = path.match(/^\/@me\/(?:recommends-(sort|update|delete)|(featured-in-remove))$/)
 	if (recommends && request.method == "POST") {
 		const posted = {}
 		for (const [name, value] of (await formData(request)).entries()) {
 			posted[name] = [...(posted[name] || []), value]
 		}
 		const key = recommendsTest(request)
-		recommendsPosts.set(key, [...(recommendsPosts.get(key) || []), { action: recommends[1], posted }])
+		recommendsPosts.set(key, [...(recommendsPosts.get(key) || []), { action: recommends[1] || recommends[2], posted }])
 		response.writeHead(200, { "HX-Reswap": "none" })
 		return response.end()
 	}

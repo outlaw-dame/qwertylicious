@@ -1,0 +1,37 @@
+<!-- settings-featured-in: the Collections on other servers that feature this User, each with Remove me. featured-in-remove
+     answers with this fragment, which replaces #featured-in.
+     RULE: this server's own Recommends lists are left out by .FeaturedIn, because settings-recommending-me.html lists them,
+     and a remote value only ever goes into an href (see AGENTS.md). -->
+{{- $collections := .FeaturedIn -}}
+
+<div id="featured-in">
+	{{- if $collections -}}
+		<h2 class="text-lg bold">Collections you’re in</h2>
+		<p class="text-gray margin-top-none">Lists on other servers that you agreed to be in. If you remove yourself, their server is told, and they can’t add you again with this agreement.</p>
+
+		{{- range $collections -}}
+			{{- $owner := $.ActivityStream .RequesterActorID -}}
+			{{- $ownerName := $owner.Name -}}
+			{{- if eq "" $ownerName -}}{{- $ownerName = .RequesterActorID -}}{{- end -}}
+			{{- $href := .Collection.URLOrID -}}
+			{{- if eq "" $href -}}{{- $href = .CollectionID -}}{{- end -}}
+			<div class="recommends-card margin-bottom-sm" data-featured-in="{{.FeatureAuthorizationID}}">
+				{{- if $owner.Icon.IsNil -}}
+					<span class="recommends-avatar"></span>
+				{{- else -}}
+					<img src="{{$owner.Icon.Href}}" alt="" class="recommends-avatar" loading="lazy">
+				{{- end -}}
+				<div class="flex-grow">
+					<a href="{{$href}}" class="bold">{{.CollectionName}}</a>
+					<div class="text-sm text-gray">By <a href="{{.RequesterActorID}}">{{$ownerName}}</a></div>
+					<div class="flex-row flex-align-center margin-top-sm">
+						<form hx-post="/@me/featured-in-remove" hx-target="#featured-in" hx-swap="outerHTML" hx-push-url="false" hx-confirm="Remove yourself from {{.CollectionName}}? Their server is told, and the list can’t include you again with this agreement.">
+							<input type="hidden" name="featureAuthorizationId" value="{{.FeatureAuthorizationID}}">
+							<button type="submit" class="text-sm" aria-label="Remove me from {{.CollectionName}}">Remove me</button>
+						</form>
+					</div>
+				</div>
+			</div>
+		{{- end -}}
+	{{- end -}}
+</div>

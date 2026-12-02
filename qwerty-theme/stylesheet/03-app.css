@@ -371,3 +371,16 @@ i.bi {min-width:calc(1.5 * var(--rhythm))px;}
 .recommends-notice form {
 	margin: 0;
 }
+
+/* Whether other servers see a Recommends row too (FEP-7aa9 consent). Gray text, no box: it is a status, not a warning. */
+.recommends-consent {
+	display: flex;
+	align-items: center;
+	gap: calc(var(--rhythm) * 0.75);
+	margin-top: calc(var(--rhythm) * 0.75);
+	color: var(--text-color-secondary);
+}
+
+.recommends-consent[data-consent="authorized"] {
+	color: var(--text-color);
+}
