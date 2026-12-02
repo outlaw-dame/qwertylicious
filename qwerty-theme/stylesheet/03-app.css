@@ -222,6 +222,58 @@ i.bi {min-width:calc(1.5 * var(--rhythm))px;}
 .qwerty-responses-row [role="tablist"] > [role="tab"] {
 	font-size: calc(var(--rhythm) * 1.75);
 }
+/* A note's poll (Emissary's stream-outbox-message/poll.html), in the Notes tab and the Note's modal.
+   Emissary's theme-global draws the shapes; these give them Qwerty's tokens, so light and dark follow
+   the colorway.  The bars are <progress> elements, so nothing here reads a width from data. */
+.poll-option {
+	border-color: var(--gray20);
+	border-radius: var(--border-radius);
+	background-color: var(--gray00);
+}
+
+.poll-option:has(input:checked) {
+	border-color: var(--link-color);
+	background-color: color-mix(in srgb, var(--link-color) 10%, var(--gray00));
+}
+
+.poll-option:focus-within {
+	outline-color: var(--focus-color);
+}
+
+.poll-legend,
+.poll-percent {
+	color: var(--gray60);
+}
+
+.poll-check {
+	color: var(--link-color);
+}
+
+.poll-bar,
+.poll-bar::-webkit-progress-bar {
+	background-color: var(--gray10);
+}
+
+.poll-bar::-webkit-progress-value {
+	background-color: var(--gray40);
+}
+
+.poll-bar::-moz-progress-bar {
+	background-color: var(--gray40);
+}
+
+.poll-leading .poll-bar::-webkit-progress-value {
+	background-color: var(--link-color);
+}
+
+.poll-leading .poll-bar::-moz-progress-bar {
+	background-color: var(--link-color);
+}
+
+.poll-voted {
+	color: var(--link-color);
+}
+
 /* Recommends: a publication's card on its profile (qwerty-outbox/recommends-card.html), the list modal (recommends.html), and
    the Settings > Profile > Recommends tab. In the theme, not the outbox's bundle, because the modal and the settings page do not
    load qwerty-outbox's stylesheet. A recessed surface, no border, as the app design draws it. */

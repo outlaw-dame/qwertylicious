@@ -1,0 +1,27 @@
+<!-- Emissary's stream-outbox-message/poll.html, as it renders for a signed-in visitor who has not voted on an open,
+     single-choice poll.  Copy the template's markup here whenever it changes (see README.md). -->
+<div class="poll" data-poll="6ad8b0000000000000000001" aria-live="polite">
+	<form class="poll-ballot" hx-post="/6ad8b0000000000000000001/poll" hx-target="closest .poll" hx-swap="outerHTML" hx-push-url="false">
+		<fieldset>
+			<legend class="poll-legend">Choose one</legend>
+			<label class="poll-option">
+				<input type="radio" name="choice" value="0" required>
+				<span>Tea</span>
+			</label>
+			<label class="poll-option">
+				<input type="radio" name="choice" value="1" required>
+				<span>Coffee</span>
+			</label>
+			<label class="poll-option">
+				<input type="radio" name="choice" value="2" required>
+				<span>Neither</span>
+			</label>
+		</fieldset>
+		<button type="submit" class="primary text-sm htmx-request-hide">Vote</button>
+		<button type="button" class="primary text-sm htmx-request-show" disabled>Voting...</button>
+	</form>
+	<div class="poll-meta text-sm text-gray">
+		<span>4 people</span>
+		<span> &middot; </span><span>Ends <time datetime="2026-12-03T12:00:00Z">1 day from now</time></span>
+	</div>
+</div>

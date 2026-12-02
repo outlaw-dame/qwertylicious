@@ -1068,12 +1068,96 @@ function streamRoute(request, response, path, query) {
 	return true
 }
 
+/******************************************
+ * Polls (poll.spec.mjs)
+ *
+ * One Note in the Notes tab, with a poll that loads in place from the Note's poll action, as notes-list.html
+ * draws it.  A GET answers with the ballot and a POST with the results, as Emissary's poll action does
+ * (vote-poll, then view-html).  Each test names its own poll state in a cookie, so tests running at once never
+ * share one.  The row's modal counts its opens, so a spec can prove that voting never opens it.
+ ******************************************/
+
+const pollNoteID = "6ad8b0000000000000000001"
+const pollStates = new Map()
+
+// pollState returns the test's poll state, made on first use
+function pollState(request) {
+	const match = (request.headers.cookie || "").match(/(?:^|;\s*)poll=([^;]+)/)
+	const id = match ? match[1] : ""
+	if (!pollStates.has(id)) {
+		pollStates.set(id, { votes: [], modalOpens: 0 })
+	}
+	return pollStates.get(id)
+}
+
+// pollNoteRow is one Note's row, with its poll placeholder taken from notes-list.html itself
+function pollNoteRow() {
+	const source = stripComments(read(join(qwerty, "qwerty-collection/notes-list.html")))
+	const placeholder = source.match(/<div class="qwerty-note-poll"[\s\S]*?<\/div>/)[0].replaceAll("{{.Token}}", pollNoteID)
+	return `<div class="reading-column margin-top-xl card border padding"><div class="h-feed">
+		<div class="flex-row qwerty-note pos-relative hover-trigger h-entry">
+			<div id="note-row" hx-get="/${pollNoteID}/modal" hx-push-url="false" role="button" tabindex="0" class="flex-grow flex-row clickable turboclick">
+				<div class="flex-shrink-0 qwerty-note-avatar hide sm:show"><div class="circle width-48 flex-center"><i class="bi bi-person"></i></div></div>
+				<div class="flex-grow"><div class="e-content"><p>Tea or coffee?</p></div><div class="text-sm text-gray"><span class="dt-published">2 hours ago</span></div></div>
+			</div>
+			${icons(placeholder)}
+		</div>
+	</div></div>`
+}
+
+async function pollRoute(request, response, path) {
+
+	// ?modal=1 also draws the same poll in the Note's modal, over the list, as the page does when the
+	// Note is open: two copies of one poll on one page
+	if (path == "/notes-poll") {
+		const modal = new URL(request.url, "http://x").searchParams.get("modal") == "1"
+		const aside = modal ? `<div id="modal"><div id="modal-window">${icons(read(join(here, "fixtures/poll-ballot.html")))}</div></div>` : ""
+		response.writeHead(200, { "Content-Type": "text/html" })
+		response.end(page(`<main>${pollNoteRow()}</main><aside>${aside}</aside>`))
+		return true
+	}
+
+	if (path == "/notes-poll/stats") {
+		response.writeHead(200, { "Content-Type": "application/json" })
+		response.end(JSON.stringify(pollState(request)))
+		return true
+	}
+
+	if (path == `/${pollNoteID}/modal`) {
+		pollState(request).modalOpens++
+		response.writeHead(200, { "Content-Type": "text/html", ...modalHeaders })
+		response.end(`<div id="modal"><div id="modal-window">The Note</div></div>`)
+		return true
+	}
+
+	if (path == `/${pollNoteID}/poll`) {
+		if (request.method == "POST") {
+			let body = ""
+			for await (const chunk of request) body += chunk
+			pollState(request).votes.push(new URLSearchParams(body).getAll("choice"))
+			response.writeHead(200, { "Content-Type": "text/html" })
+			response.end(icons(read(join(here, "fixtures/poll-results.html"))))
+			return true
+		}
+		response.writeHead(200, { "Content-Type": "text/html" })
+		response.end(icons(read(join(here, "fixtures/poll-ballot.html"))))
+		return true
+	}
+
+	return false
+}
+
 createServer(async (request, response) => {
 	const url = new URL(request.url, "http://x")
 	const path = url.pathname
 
 	// The photo gallery, its posts, and their photos action
 	if (await photoRoute(request, response, path, url.searchParams)) {
+		return
+	}
+
+	// A Note's poll in the Notes tab
+	if (await pollRoute(request, response, path)) {
 		return
 	}
 
