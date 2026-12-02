@@ -56,13 +56,17 @@
 									<!-- RULE: only the owner sees this row; everyone else's list leaves it out (see AGENTS.md) -->
 									<div class="recommends-notice">
 										<span aria-hidden="true">{{icon "info"}}</span>
-										<span class="flex-grow">{{if .IsRemoved}}Removed themselves from your list{{else}}Opted out of being recommended{{end}}. Others don’t see them here.</span>
+										<span class="flex-grow">{{if .IsRemoved}}Removed themselves from your list{{else if .IsIneligible}}No longer a publication{{else}}Opted out of being recommended{{end}}. Others don’t see them here.</span>
 										<form hx-post="/@me/recommends-delete" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false">
 											<input type="hidden" name="recommendationId" value="{{.ID}}">
 											<button type="submit" class="text-sm">Remove</button>
 										</form>
 									</div>
 								{{- else -}}
+									{{- if .IsUnverified -}}
+										<!-- RULE: a remote account is shown to others only once its server has been read, so its opt-outs are known -->
+										<div class="recommends-consent text-sm" data-consent="unverified"><span aria-hidden="true">{{icon "clock"}}</span> Checking their account. Others see them here once it’s read</div>
+									{{- end -}}
 									<form hx-post="/@me/recommends-update" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" class="margin-top-xs">
 										<input type="hidden" name="recommendationId" value="{{.ID}}">
 										<label for="recommends-note-{{.ID}}" class="text-sm text-gray">Your note</label>
