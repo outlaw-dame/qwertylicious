@@ -21,7 +21,7 @@
 	{{- if $items -}}
 		<div hx-post="/@me/recommends-sort" hx-trigger="update" hx-include=".recommends-key" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false">
 			<table class="table margin-bottom">
-				<tbody script="install sortContainer">
+				<tbody script="install sortContainer" data-sortable-handle=".drag-handle">
 					{{- range $items -}}
 						{{- $actor := .Actor -}}
 						{{- $name := $actor.Name -}}

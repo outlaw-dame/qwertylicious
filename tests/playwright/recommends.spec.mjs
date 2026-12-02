@@ -70,8 +70,14 @@ test.describe("recommends settings", () => {
 
 	test("Remove me from a Collection on another server posts only that agreement's id, after a confirm", async ({ page }) => {
 		const posted = page.waitForResponse((response) => response.url().endsWith("/@me/featured-in-remove") && response.request().method() == "POST")
-		page.once("dialog", (dialog) => dialog.accept())
+		// The confirm must appear and name the Collection; accepting it is what sends the post
+		const dialog = page.waitForEvent("dialog").then(async (dialog) => {
+			expect(dialog.type()).toBe("confirm")
+			expect(dialog.message()).toContain("Local news")
+			await dialog.accept()
+		})
 		await page.getByRole("button", { name: "Remove me from Local news" }).click()
+		await dialog
 		await posted
 
 		const [remove] = await posts(page)
@@ -100,8 +106,8 @@ test.describe("recommends settings", () => {
 
 test.describe("after subscribing", () => {
 
-	test("a checkout that returns with ?welcome=subscribed opens the sheet once, with nothing picked", async ({ page }) => {
-		await page.goto("/@publication?tab=articles&welcome=subscribed")
+	test("a checkout that returns with ?checkout=complete opens the sheet once, with nothing picked", async ({ page }) => {
+		await page.goto("/@publication?tab=articles&checkout=complete")
 
 		const modal = page.locator("#modal")
 		await expect(modal.getByRole("heading", { name: "The Slow Hour recommends" })).toBeVisible()
@@ -111,7 +117,7 @@ test.describe("after subscribing", () => {
 		await expect(modal.getByRole("link", { name: /^Subscribe to / })).toHaveCount(2)
 		await expect(modal.locator("input[type=checkbox]")).toHaveCount(0)
 
-		// The address loses ?welcome= and keeps everything else, so a reload does not open the sheet again
+		// The address loses ?checkout= and keeps everything else, so a reload does not open the sheet again
 		await expect(page).toHaveURL(/\/@publication\?tab=articles$/)
 
 		await modal.getByRole("button", { name: "Done" }).click()

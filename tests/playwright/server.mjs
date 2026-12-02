@@ -796,7 +796,7 @@ function visualEditor(file) {
 }
 
 // welcomeOpener is qwerty-outbox/outbox.html's after-subscribe opener, read from the template, for the publication "publication".
-// It is drawn whatever the query says, because the test asks for the page with ?welcome=subscribed as a checkout would.
+// It is drawn whatever the query says, because the test asks for the page with ?checkout=complete as a checkout would.
 function welcomeOpener() {
 	const source = stripComments(read(join(qwerty, "qwerty-outbox/outbox.html")))
 	return source.match(/<div hx-get="\/@\{\{\.UserID\}\}\/recommends\?after=subscribe"[^>]*><\/div>/)[0].replaceAll("{{.UserID}}", "publication")

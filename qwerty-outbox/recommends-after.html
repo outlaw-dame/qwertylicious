@@ -1,5 +1,5 @@
 <!-- recommends-after: "{name} recommends", under the pages a new subscriber lands on: follow-email-sent.html (after typing an
-     email address) and follower-confirm.html (after confirming it). Draws nothing for a profile that is not a publication or
+     email address). Not follower-confirm.html, whose builder is a Follower (see AGENTS.md). Draws nothing for a profile that is not a publication or
      whose list shows no one. RULE: count only rows that are not hidden, as recommends-card.html does (see AGENTS.md). -->
 {{- if .IsPublication -}}
 	{{- $count := 0 -}}
