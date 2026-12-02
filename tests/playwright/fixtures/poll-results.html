@@ -1,0 +1,32 @@
+<!-- Emissary's stream-outbox-message/poll.html, as it renders for the visitor who just voted for Coffee: results, their
+     choice marked, Coffee leading.  Copy the template's markup here whenever it changes (see README.md). -->
+<div id="poll-6ad8b0000000000000000001" class="poll" data-poll="6ad8b0000000000000000001" aria-live="polite">
+	<ul class="poll-results" aria-label="Poll results">
+		<li class="poll-result">
+			<div class="poll-result-label">
+				<span class="poll-result-title">Tea</span>
+				<span class="poll-percent">40%</span>
+			</div>
+			<progress class="poll-bar" max="100" value="40" aria-hidden="true"></progress>
+		</li>
+		<li class="poll-result poll-leading poll-chosen">
+			<div class="poll-result-label">
+				<span class="poll-result-title">Coffee<span class="poll-check" aria-hidden="true"> {{icon "check-circle-fill"}}</span><span class="hide-visual"> (your vote)</span></span>
+				<span class="poll-percent">60%</span>
+			</div>
+			<progress class="poll-bar" max="100" value="60" aria-hidden="true"></progress>
+		</li>
+		<li class="poll-result">
+			<div class="poll-result-label">
+				<span class="poll-result-title">Neither</span>
+				<span class="poll-percent">0%</span>
+			</div>
+			<progress class="poll-bar" max="100" value="0" aria-hidden="true"></progress>
+		</li>
+	</ul>
+	<div class="poll-meta text-sm text-gray">
+		<span>5 people</span>
+		<span> &middot; </span><span>Ends <time datetime="2026-12-03T12:00:00Z">1 day from now</time></span>
+		<span> &middot; </span><span class="poll-voted">You voted</span>
+	</div>
+</div>
