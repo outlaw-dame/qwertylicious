@@ -738,9 +738,25 @@
  ******************************************/
 
 .qwerty-note {
+	flex-wrap: wrap;
 	gap: var(--rhythm);
 	padding: calc(var(--rhythm) * 2) 0;
 	border-top: solid 1px var(--gray20);
+}
+
+/* A Note's poll takes its own line under the row's text, lined up with it past the avatar column (which sm:show draws from the same 640px container query).  It is
+   a sibling of the row's button rather than inside it (notes-list.html), so it wraps here instead. */
+.qwerty-note > .poll,
+.qwerty-note > .qwerty-note-poll {
+	flex-basis: 100%;
+	margin: 0;
+}
+
+@container (min-width: 640px) {
+	.qwerty-note > .poll,
+	.qwerty-note > .qwerty-note-poll {
+		padding-left: calc(var(--rhythm) * 9);
+	}
 }
 
 .qwerty-note-avatar {

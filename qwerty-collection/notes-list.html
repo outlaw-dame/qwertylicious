@@ -46,6 +46,14 @@
 					</div>
 				</div>
 			</div>
+			{{- if .HasPoll -}}
+				<!-- A note's poll is the note's own poll action, loaded in place: a ballot or the results, as
+				     Emissary draws them for this viewer.  It sits beside the row's button, never inside it, so
+				     its controls are not nested in another control and its clicks never open the modal. -->
+				<div class="qwerty-note-poll" hx-get="/{{.Token}}/poll" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-push-url="false">
+					<span class="text-sm text-gray">{{icon "poll"}} Loading poll…</span>
+				</div>
+			{{- end -}}
 			{{- if $isMyself -}}
 				<div class="hover-show pos-absolute-top-right">
 					<button class="edit-circle turboclick" hx-get="/{{.Token}}/edit" hx-push-url="false" aria-label="Edit" title="Edit">{{icon "pencil"}}</button>
