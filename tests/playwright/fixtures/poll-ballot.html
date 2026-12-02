@@ -1,7 +1,7 @@
 <!-- Emissary's stream-outbox-message/poll.html, as it renders for a signed-in visitor who has not voted on an open,
      single-choice poll.  Copy the template's markup here whenever it changes (see README.md). -->
-<div id="poll-6ad8b0000000000000000001" class="poll" data-poll="6ad8b0000000000000000001" aria-live="polite">
-	<form class="poll-ballot" hx-post="/6ad8b0000000000000000001/poll" hx-target="#poll-6ad8b0000000000000000001" hx-swap="outerHTML" hx-push-url="false">
+<div class="poll" data-poll="6ad8b0000000000000000001" aria-live="polite">
+	<form class="poll-ballot" hx-post="/6ad8b0000000000000000001/poll" hx-target="closest .poll" hx-swap="outerHTML" hx-push-url="false">
 		<fieldset>
 			<legend class="poll-legend">Choose one</legend>
 			<label class="poll-option">

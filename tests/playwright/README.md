@@ -65,7 +65,7 @@ npx playwright show-report        # the HTML report of the last run
 | `/.themes/qwerty-theme/maps` | `qwerty-theme/maps` |
 | `/tiles/…` | One gray square for every map tile |
 | `/handle` | A profile's handle, which copies the full `@author@example.social` |
-| `/notes-poll` | One Note in the Notes tab, its poll placeholder taken from `qwerty-collection/notes-list.html`; the row's button opens `/{id}/modal`, which counts its opens |
+| `/notes-poll` | One Note in the Notes tab, its poll placeholder taken from `qwerty-collection/notes-list.html`; the row's button opens `/{id}/modal`, which counts its opens. `?modal=1` also draws the same poll in an open modal, so the page holds two copies of it |
 | `/{id}/poll` | The Note's poll action: a GET answers `fixtures/poll-ballot.html`, a POST records the posted `choice` values and answers `fixtures/poll-results.html`, as Emissary's `vote-poll` and `view-html` do |
 | `/notes-poll/stats` | The votes the poll action received and the modal's opens, for the test's own `poll` cookie |
 

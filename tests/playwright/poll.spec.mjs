@@ -4,7 +4,7 @@
 import { test, expect } from "@playwright/test"
 import { rgba } from "./helpers.mjs"
 
-const pollID = "#poll-6ad8b0000000000000000001"
+const pollID = `.poll[data-poll="6ad8b0000000000000000001"]`
 
 // openNotes loads the Notes tab with a poll state of the test's own, and waits for the poll to load in place
 async function openNotes(page, testInfo) {
@@ -63,6 +63,20 @@ test.describe("Poll", () => {
 		await expect(page.locator(".poll-leading progress")).toHaveAttribute("value", "60")
 		await expect(page.locator(".poll-chosen .hide-visual")).toHaveText("(your vote)")
 		await expect(page.locator(".poll-voted")).toHaveText("You voted")
+	})
+
+	test("a vote in the Note's modal swaps the modal's copy, not the list's", async ({ page }, testInfo) => {
+		await page.context().addCookies([{ name: "poll", value: testInfo.testId, url: "http://127.0.0.1:8777" }])
+		await page.goto("/notes-poll?modal=1")
+		await page.locator(`main ${pollID} .poll-ballot`).waitFor()
+
+		const modalPoll = page.locator(`#modal ${pollID}`)
+		await modalPoll.locator(".poll-option", { hasText: "Coffee" }).click()
+		await modalPoll.getByRole("button", { name: "Vote" }).click()
+
+		await page.locator(`#modal ${pollID} .poll-results`).waitFor()
+		await expect(page.locator(`main ${pollID} .poll-ballot`)).toHaveCount(1)
+		await expect(page.locator(`main ${pollID} .poll-results`)).toHaveCount(0)
 	})
 
 	test("a click on the Note's text still opens the Note", async ({ page }, testInfo) => {

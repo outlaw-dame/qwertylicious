@@ -1076,9 +1076,13 @@ function pollNoteRow() {
 
 async function pollRoute(request, response, path) {
 
+	// ?modal=1 also draws the same poll in the Note's modal, over the list, as the page does when the
+	// Note is open: two copies of one poll on one page
 	if (path == "/notes-poll") {
+		const modal = new URL(request.url, "http://x").searchParams.get("modal") == "1"
+		const aside = modal ? `<div id="modal"><div id="modal-window">${icons(read(join(here, "fixtures/poll-ballot.html")))}</div></div>` : ""
 		response.writeHead(200, { "Content-Type": "text/html" })
-		response.end(page(`<main>${pollNoteRow()}</main><aside></aside>`))
+		response.end(page(`<main>${pollNoteRow()}</main><aside>${aside}</aside>`))
 		return true
 	}
 
