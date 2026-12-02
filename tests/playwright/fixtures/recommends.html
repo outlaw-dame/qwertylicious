@@ -1,0 +1,94 @@
+<!-- qwerty-outbox/settings-recommends-list.html as Emissary renders it for an owner with three rows: two shown, and one that
+     opted out of being recommended, which only the owner sees. Keep it in step with the template. -->
+<div class="card border padding">
+<div id="recommends-list">
+
+	<form hx-post="/@me/recommends-add" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" class="margin-bottom-lg">
+		<label for="recommends-actor" class="bold">Add a publication</label>
+		<div class="text-sm text-gray margin-bottom-xs">A handle such as @writer@example.social, or a link to their profile.</div>
+		<div class="flex-row flex-align-center">
+			<input id="recommends-actor" type="text" name="actorId" required autocomplete="off" class="flex-grow">
+			<button type="submit" class="primary">Add</button>
+		</div>
+		<label for="recommends-new-note" class="text-sm text-gray margin-top-sm block">Why you recommend it (optional)</label>
+		<textarea id="recommends-new-note" name="note" rows="2" maxlength="500"></textarea>
+	</form>
+
+	<div hx-post="/@me/recommends-sort" hx-trigger="update" hx-include=".recommends-key" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false">
+		<table class="table margin-bottom">
+			<tbody script="install sortContainer">
+				<tr class="draggable" data-row="noor">
+					<td class="drag-handle" style="width:1px;">
+						<input type="hidden" class="recommends-key" name="recommendationId" value="r-noor">
+						<i class="bi bi-grip-vertical"></i>
+					</td>
+					<td>
+						<div class="flex-row flex-align-center">
+							<span class="recommends-avatar recommends-avatar-sm"></span>
+							<a href="https://example.social/users/noor" class="bold">Marginalia</a>
+						</div>
+						<form hx-post="/@me/recommends-update" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" class="margin-top-xs">
+							<input type="hidden" name="recommendationId" value="r-noor">
+							<label for="recommends-note-r-noor" class="text-sm text-gray">Your note</label>
+							<textarea id="recommends-note-r-noor" name="note" rows="2" maxlength="500">Reading notes from the edges of the page.</textarea>
+							<button type="submit" class="text-sm">Save note</button>
+						</form>
+					</td>
+					<td class="align-right" style="width:1px; white-space:nowrap;">
+						<form hx-post="/@me/recommends-delete" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" hx-confirm="Take Marginalia off your list?">
+							<input type="hidden" name="recommendationId" value="r-noor">
+							<button type="submit" class="text-sm">Remove</button>
+						</form>
+					</td>
+				</tr>
+				<tr class="draggable" data-row="theo">
+					<td class="drag-handle" style="width:1px;">
+						<input type="hidden" class="recommends-key" name="recommendationId" value="r-theo">
+						<i class="bi bi-grip-vertical"></i>
+					</td>
+					<td>
+						<div class="flex-row flex-align-center">
+							<span class="recommends-avatar recommends-avatar-sm"></span>
+							<a href="https://example.social/users/theo" class="bold">Field Notes</a>
+						</div>
+						<form hx-post="/@me/recommends-update" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" class="margin-top-xs">
+							<input type="hidden" name="recommendationId" value="r-theo">
+							<label for="recommends-note-r-theo" class="text-sm text-gray">Your note</label>
+							<textarea id="recommends-note-r-theo" name="note" rows="2" maxlength="500">Read the desk essay first.</textarea>
+							<button type="submit" class="text-sm">Save note</button>
+						</form>
+					</td>
+					<td class="align-right" style="width:1px; white-space:nowrap;">
+						<form hx-post="/@me/recommends-delete" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" hx-confirm="Take Field Notes off your list?">
+							<input type="hidden" name="recommendationId" value="r-theo">
+							<button type="submit" class="text-sm">Remove</button>
+						</form>
+					</td>
+				</tr>
+				<tr class="draggable" data-row="marco">
+					<td class="drag-handle" style="width:1px;">
+						<input type="hidden" class="recommends-key" name="recommendationId" value="r-marco">
+						<i class="bi bi-grip-vertical"></i>
+					</td>
+					<td>
+						<div class="flex-row flex-align-center">
+							<span class="recommends-avatar recommends-avatar-sm"></span>
+							<a href="https://example.social/users/marco" class="bold">Common Ground</a>
+						</div>
+						<div class="recommends-notice">
+							<span aria-hidden="true"><i class="bi bi-info-circle"></i></span>
+							<span class="flex-grow">Opted out of being recommended. Others don’t see them here.</span>
+							<form hx-post="/@me/recommends-delete" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false">
+								<input type="hidden" name="recommendationId" value="r-marco">
+								<button type="submit" class="text-sm">Remove</button>
+							</form>
+						</div>
+					</td>
+					<td class="align-right" style="width:1px; white-space:nowrap;"></td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+
+</div>
+</div>

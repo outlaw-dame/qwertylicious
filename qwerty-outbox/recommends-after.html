@@ -1,0 +1,19 @@
+<!-- recommends-after: "{name} recommends", under the pages a new subscriber lands on: follow-email-sent.html (after typing an
+     email address). Not follower-confirm.html, whose builder is a Follower (see AGENTS.md). Draws nothing for a profile that is not a publication or
+     whose list shows no one. RULE: count only rows that are not hidden, as recommends-card.html does (see AGENTS.md). -->
+{{- if .IsPublication -}}
+	{{- $count := 0 -}}
+	{{- range .Recommendations -}}
+		{{- if not .IsHidden -}}
+			{{- $count = add $count 1 -}}
+		{{- end -}}
+	{{- end -}}
+
+	{{- if gt $count 0 -}}
+		<section class="recommends-after margin-top-xl" aria-labelledby="recommends-after-heading">
+			<h2 id="recommends-after-heading" class="text-lg bold margin-bottom-xs">{{.DisplayName}} recommends</h2>
+			<p class="text-sm text-gray margin-top-none">Subscribe free to any of them, and upgrade later where there are paid posts. Nothing is picked for you.</p>
+			{{- template "recommends-rows" . -}}
+		</section>
+	{{- end -}}
+{{- end -}}

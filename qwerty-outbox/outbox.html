@@ -51,6 +51,39 @@
 
 		{{- template "profile-header" . -}}
 
+		<!-- A publication's Recommends card; draws nothing for anyone else -->
+		{{- template "recommends-card" . -}}
+
+		<!-- RULE: both openers below are drawn only for a publication whose list shows someone. The if blocks are nested, never
+		     joined with `and`, because the funcmap's `and` is a function that evaluates every argument (see AGENTS.md) -->
+		{{- if .IsPublication -}}
+			{{- $visibleRecommends := 0 -}}
+			{{- range .Recommendations -}}
+				{{- if not .IsHidden -}}{{- $visibleRecommends = add $visibleRecommends 1 -}}{{- end -}}
+			{{- end -}}
+			{{- if gt $visibleRecommends 0 -}}
+
+				<!-- RULE: Emissary adds ?checkout=complete only when a checkout succeeds (never to the cancel address), and the
+				     after-subscribe sheet opens once on it, then drops the parameter so a reload does not open it again. It is a
+				     display hint, never proof of a purchase (see AGENTS.md) -->
+				{{- if eq "complete" (.QueryParam "checkout") -}}
+					<div hx-get="/@{{.UserID}}/recommends?after=subscribe" hx-trigger="load" hx-push-url="false"
+						hx-on::after-request="const address = new URL(window.location.href); address.searchParams.delete('checkout'); history.replaceState(history.state, '', address);"></div>
+				{{- end -}}
+
+				<!-- RULE: a Fediverse follow runs through CamperJS, which fires camper:intent and then opens the visitor's own server in
+				     a popup, where the follow finishes out of our sight. When that intent is a follow of this profile, the list opens
+				     here with ?after=follow, worded so it never claims the follow is done (see AGENTS.md) -->
+				<div hidden data-object="{{.Permalink}}" data-url="/@{{.UserID}}/recommends?after=follow"
+					script="on camper:intent from document js(event, me)
+						if (event.detail.intent !== 'follow') { return; }
+						const holder = event.target.closest('[data-camper-object]');
+						if (holder === null || holder.dataset.camperObject !== me.dataset.object) { return; }
+						setTimeout(() => htmx.ajax('GET', me.dataset.url, { source: me }), 300);
+					end"></div>
+			{{- end -}}
+		{{- end -}}
+
 		<!-- RULE: ?tab= opens a tab only when it names one of the profile's tabs, else the first (see AGENTS.md) -->
 		{{- $collections := (.Outbox.Where "templateId" "qwerty-collection").ByRank.Slice -}}
 		{{- $requested := .QueryParam "tab" -}}
