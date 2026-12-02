@@ -1,0 +1,83 @@
+<!-- settings-recommends-list: the owner's entries, and the form that adds one. Every recommends-* action answers with this
+     fragment, which replaces #recommends-list.
+     RULE: the rows are not inside a form. Each row's Save and Remove are forms of their own, and the order posts through
+     hx-include=".recommends-key", so it sends only the drag handles' hidden inputs, in the order on screen (see AGENTS.md). -->
+{{- $items := .Recommendations -}}
+
+<div id="recommends-list">
+
+	<form hx-post="/@me/recommends-add" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" class="margin-bottom-lg">
+		<label for="recommends-actor" class="bold">Add a publication</label>
+		<div class="text-sm text-gray margin-bottom-xs">A handle such as @writer@example.social, or a link to their profile.</div>
+		<div class="flex-row flex-align-center">
+			<input id="recommends-actor" type="text" name="actorId" required autocomplete="off" class="flex-grow">
+			<button type="submit" class="primary">Add</button>
+		</div>
+		<label for="recommends-new-note" class="text-sm text-gray margin-top-sm block">Why you recommend it (optional)</label>
+		<textarea id="recommends-new-note" name="note" rows="2" maxlength="500"></textarea>
+	</form>
+
+	{{- if $items -}}
+		<div hx-post="/@me/recommends-sort" hx-trigger="update" hx-include=".recommends-key" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false">
+			<table class="table margin-bottom">
+				<tbody script="install sortContainer" data-sortable-handle=".drag-handle">
+					{{- range $items -}}
+						{{- $actor := .Actor -}}
+						{{- $name := $actor.Name -}}
+						{{- if eq "" $name -}}{{- $name = .ActorID -}}{{- end -}}
+						<tr class="draggable">
+							<td class="drag-handle" style="width:1px;">
+								<input type="hidden" class="recommends-key" name="recommendationId" value="{{.ID}}">
+								{{icon "drag-handle"}}
+							</td>
+							<td>
+								<div class="flex-row flex-align-center">
+									{{- if $actor.Icon.IsNil -}}
+										<span class="recommends-avatar recommends-avatar-sm"></span>
+									{{- else -}}
+										<img src="{{$actor.Icon.Href}}" alt="" class="recommends-avatar recommends-avatar-sm" loading="lazy">
+									{{- end -}}
+									<a href="{{.ActorID}}" class="bold">{{$name}}</a>
+								</div>
+
+								{{- if .IsHidden -}}
+									<!-- RULE: only the owner sees this row; everyone else's list leaves it out (see AGENTS.md) -->
+									<div class="recommends-notice">
+										<span aria-hidden="true">{{icon "info"}}</span>
+										<span class="flex-grow">{{if .IsRemoved}}Removed themselves from your list{{else if .IsIneligible}}No longer a publication{{else}}Opted out of being recommended{{end}}. Others don’t see them here.</span>
+										<form hx-post="/@me/recommends-delete" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false">
+											<input type="hidden" name="recommendationId" value="{{.ID}}">
+											<button type="submit" class="text-sm">Remove</button>
+										</form>
+									</div>
+								{{- else -}}
+									{{- if .IsUnverified -}}
+										<!-- RULE: a remote account is shown to others only once its server has been read, so its opt-outs are known -->
+										<div class="recommends-consent text-sm" data-consent="unverified"><span aria-hidden="true">{{icon "clock"}}</span> Checking their account. Others see them here once it’s read</div>
+									{{- end -}}
+									<form hx-post="/@me/recommends-update" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" class="margin-top-xs">
+										<input type="hidden" name="recommendationId" value="{{.ID}}">
+										<label for="recommends-note-{{.ID}}" class="text-sm text-gray">Your note</label>
+										<textarea id="recommends-note-{{.ID}}" name="note" rows="2" maxlength="500">{{.Note}}</textarea>
+										<button type="submit" class="text-sm">Save note</button>
+									</form>
+								{{- end -}}
+							</td>
+							<td class="align-right" style="width:1px; white-space:nowrap;">
+								{{- if not .IsHidden -}}
+									<form hx-post="/@me/recommends-delete" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" hx-confirm="Take {{$name}} off your list?">
+										<input type="hidden" name="recommendationId" value="{{.ID}}">
+										<button type="submit" class="text-sm">Remove</button>
+									</form>
+								{{- end -}}
+							</td>
+						</tr>
+					{{- end -}}
+				</tbody>
+			</table>
+		</div>
+	{{- else -}}
+		<p class="text-gray">No publications yet.</p>
+	{{- end -}}
+
+</div>
