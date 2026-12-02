@@ -81,8 +81,8 @@ test.describe("recommends settings", () => {
 
 test.describe("after subscribing", () => {
 
-	test("a checkout that returns with ?welcome=subscribed opens the sheet once, with nothing picked", async ({ page }) => {
-		await page.goto("/@publication?tab=articles&welcome=subscribed")
+	test("a checkout that returns with ?checkout=complete opens the sheet once, with nothing picked", async ({ page }) => {
+		await page.goto("/@publication?tab=articles&checkout=complete")
 
 		const modal = page.locator("#modal")
 		await expect(modal.getByRole("heading", { name: "The Slow Hour recommends" })).toBeVisible()
@@ -92,7 +92,7 @@ test.describe("after subscribing", () => {
 		await expect(modal.getByRole("link", { name: /^Subscribe to / })).toHaveCount(2)
 		await expect(modal.locator("input[type=checkbox]")).toHaveCount(0)
 
-		// The address loses ?welcome= and keeps everything else, so a reload does not open the sheet again
+		// The address loses ?checkout= and keeps everything else, so a reload does not open the sheet again
 		await expect(page).toHaveURL(/\/@publication\?tab=articles$/)
 
 		await modal.getByRole("button", { name: "Done" }).click()

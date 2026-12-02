@@ -1,6 +1,6 @@
 <!-- recommends: a publication's Recommends list, drawn as a modal over its profile by the recommends action.
      With ?after=subscribe it is the after-subscribe sheet: the same list, headed "You're subscribed", which outbox.html opens
-     when a checkout returns with ?welcome=subscribed. With ?after=follow it follows a Fediverse follow, which finishes on the
+     when a checkout succeeds (?checkout=complete). With ?after=follow it follows a Fediverse follow, which finishes on the
      visitor's own server, so it never says the follow is done (see AGENTS.md). The rows are recommends-rows.html. -->
 {{- $after := eq "subscribe" (.QueryParam "after") -}}
 {{- $afterFollow := eq "follow" (.QueryParam "after") -}}

@@ -2,13 +2,17 @@
      recommend this User. Each part reloads itself after a change, so nothing here reloads the page. -->
 {{- template "settings-tabs" . -}}
 
-<div class="card border padding transition-main-card">
+<!-- RULE: every recommends-* action answers an error with a 4xx or 5xx, which htmx discards, so this card says that it failed -->
+<div class="card border padding transition-main-card"
+	script="on htmx:responseError put 'That didn’t go through. The account may be private, may have opted out or removed itself, may already be on your list, or your list may be full (100). Check it and try again.' into #recommends-status
+		on htmx:afterRequest if event.detail.successful is true put '' into #recommends-status end">
+	<p id="recommends-status" class="recommends-status text-sm" role="status" aria-live="polite"></p>
 
 	{{- if .IsPublication -}}
 		<h2 class="text-lg bold margin-top-none">Your Recommends list</h2>
 		<p class="text-gray margin-top-none">Publications you recommend to your readers. It shows on your profile as a card that opens the list.</p>
 
-		<div hx-get="/@me/settings-recommends-form" hx-trigger="load" hx-swap="outerHTML" hx-push-url="false"></div>
+		<div hx-get="/@me/settings-recommends-form" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></div>
 
 		{{- template "settings-recommends-list" . -}}
 	{{- else -}}
