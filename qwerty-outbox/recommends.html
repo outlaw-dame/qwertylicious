@@ -19,7 +19,7 @@
 	{{- else -}}
 		<div class="recommends-icon recommends-icon-lg margin-auto" aria-hidden="true">{{icon "thumbs-up"}}</div>
 		<h1 id="modal-title" class="text-xl bold margin-top-sm margin-bottom-xs">{{if ne "" $name}}{{$name}}{{else}}Recommends{{end}}</h1>
-		<div class="text-gray">By <a href="/@{{.Username}}" class="bold">{{.DisplayName}}</a></div>
+		<div class="text-gray">By <a href="/@{{.Username}}" class="bold">{{.DisplayName}}</a>{{if ne "" .RecommendsTopic}} · <span class="recommends-topic">#{{.RecommendsTopic}}</span>{{end}}</div>
 		{{- if ne "" .RecommendsSummary }}
 			<p class="margin-top-sm">{{.RecommendsSummary}}</p>
 		{{- end }}
