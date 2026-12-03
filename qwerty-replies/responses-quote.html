@@ -6,17 +6,18 @@
 {{- $post := $builder.ActivityStream $quote.QuoteURI -}}
 {{- $actorID := $post.AttributedTo.ID -}}
 {{- if eq "" $actorID -}}{{- $actorID = $post.ActorID -}}{{- end -}}
-{{- $actor := $builder.ActivityStream $actorID -}}
+{{- $actor := $post -}}
+{{- if ne "" $actorID -}}{{- $actor = $builder.ActivityStream $actorID -}}{{- end -}}
 
 <div class="qwerty-quote flex-row flex-align-start margin-bottom-sm">
-	{{- if $actor.Icon.IsNil -}}
+	{{- if or (eq "" $actorID) $actor.Icon.IsNil -}}
 		<div class="circle width-24"></div>
 	{{- else -}}
 		<img src="{{$actor.Icon.Href}}" alt="" class="circle width-24" loading="lazy">
 	{{- end -}}
 	<div class="flex-grow">
 		<a href="{{$quote.QuoteURI}}" target="_blank" rel="noopener noreferrer nofollow" class="text-nocolor">
-			<span class="bold">{{if ne "" $actor.Name}}{{$actor.Name}}{{else}}{{$quote.QuoterActorID}}{{end}}</span>
+			<span class="bold">{{if and (ne "" $actorID) (ne "" $actor.Name)}}{{$actor.Name}}{{else}}{{$quote.QuoterActorID}}{{end}}</span>
 			&middot;
 			<span class="text-gray">{{$post.Published | shortDate}}</span>
 		</a>
