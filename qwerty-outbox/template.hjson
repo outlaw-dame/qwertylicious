@@ -274,7 +274,7 @@
 			roles: ["self"]
 			steps: [
 				{do:"as-modal", steps:[
-					{do:"edit", form:{
+					{do:"edit", options:["show-gpc:{{.CanOfferPrivacyOptOut}}"], form:{
 						type:"layout-vertical"
 						label:"Publish Your Profile"
 						description:"This determines who can see your profile and interact with you online."
@@ -284,6 +284,9 @@
 							{type:"toggle", path:"isDiscoverable", options:{text:"Feature My Profile (directories, suggestions, and other people's Collections)"}}
 							{type:"toggle", path:"allowRecommend", options:{text:"Let Publications Recommend Me (on their Recommends lists)"}}
 							{type:"select", path:"quotePolicy", label:"Who Can Quote My New Posts", description:"An artifact or a post can choose its own. Changing this leaves earlier posts as they are.", options:{enum:[{value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+							{type:"toggle", path:"allowAiTraining", options:{text:"Allow AI Training (off asks that your profile and posts not be used to train AI)"}}
+							{type:"toggle", path:"privacyOptOut", options:{text:"Do Not Sell or Share (sends your browser's Global Privacy Control with your posts)", "show-if-option":"show-gpc"}}
+							{type:"html", description:"<div class='text-sm text-gray'>Search and AI signals are requests that well-behaved services honor; nothing can force every service to. Changing them updates your profile on other servers, and posts already sent keep the signals they were sent with.</div>"}
 						]}
 					}
 				]}
@@ -311,6 +314,8 @@
 							{type:"text", path:"location", label:"Location", description:"City, State, or whatever you want. (PUBLIC)"}
 							{type:"select", path:"accountType", label:"Account Type", description:"Writers, journalists, creators, and organizations appear in their readers' Subscriptions. A follower sees only your free, public posts; a subscriber sees what your subscribers can. An organization appears as an Organization on other servers. (PUBLIC)", options:{enum:[{value:"standard", label:"Standard"}, {value:"writer", label:"Writer"}, {value:"journalist", label:"Journalist"}, {value:"creator", label:"Creator"}, {value:"organization", label:"Organization (publication)"}]}}
 							{type:"text", path:"data.tags", label:"Hashtags", description:"Enter #Hashtags separated by spaces.  (PUBLIC)"}
+							{type:"multiselect", path:"languages", label:"Languages", description:"The languages you read, up to ten. Suggested accounts and starter packs in these languages come first; nothing is hidden. Leave empty to use your device's languages. (PRIVATE)", options:{provider:"languages"}}
+							{type:"multiselect", path:"regions", label:"Regions", description:"Where in the world you would like to find people. Not used for anything yet. (PRIVATE)", options:{provider:"regions"}}
 						]
 					}
 				}
@@ -369,7 +374,7 @@
 			]
 		}
 
-		// The list's name, description, and topic, loaded into the Recommends tab; the fields are Emissary's User fields
+		// The list's name, description, topic, and language, loaded into the Recommends tab; the fields are Emissary's User fields
 		settings-recommends-form: {
 			roles: ["self"]
 			steps: [
@@ -382,6 +387,7 @@
 							{type:"text", path:"recommendsName", label:"Name", description:"For example, What I read on Sundays. Left empty, it reads Publications you recommend. (PUBLIC)"}
 							{type:"textarea", path:"recommendsSummary", label:"Description", description:"A line or two about the list. Plain text. (PUBLIC)", options:{rows:3, showLimit:true}}
 							{type:"text", path:"recommendsTopic", label:"Topic", description:"One hashtag that says what the list is about, such as #poetry. Optional. Readers who follow it may be shown your list. (PUBLIC)", options:{placeholder:"#poetry"}}
+							{type:"select", path:"recommendsLanguage", label:"Language", description:"The language most of the list is in. Optional. Readers of that language are shown your list first. (PUBLIC)", options:{provider:"languages"}}
 						]
 					}
 				}

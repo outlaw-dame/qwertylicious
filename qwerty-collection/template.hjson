@@ -25,6 +25,8 @@
 			// Who may quote the items: "" (the owner's default), "everyone", "followers", or "nobody" (FEP-044f).
 			// Items inherit it as their default through shareWithChildren, and an item's own choice overrides it.
 			quotePolicy: {type:"string", enum:["", "everyone", "followers", "nobody"]}
+			// Who may find the items in search (FEP-268d): "" inherits the profile's setting; items inherit it with their sharing
+			searchScope: {type:"string", enum:["", "public", "followers", "none"]}
 			// A Map's default center: Los Angeles at creation, then set in Edit Map
 			location: {type:"object", properties: {
 				name: {type:"string"}
@@ -266,6 +268,7 @@
 										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to episodes in this artifact"}}
 										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing episodes follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
 									]}
+									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
 							{
@@ -305,6 +308,7 @@
 										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to photos in this artifact"}}
 										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing photos follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
 									]}
+									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
 							{
@@ -351,6 +355,7 @@
 										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to places in this artifact"}}
 										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing places follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
 									]}
+									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
 							{
@@ -406,6 +411,7 @@
 										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to events in this artifact"}}
 										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing events follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
 									]}
+									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
 							{
@@ -459,6 +465,7 @@
 										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to events in this artifact"}}
 										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing events follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
 									]}
+									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
 							{
@@ -506,6 +513,7 @@
 										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to articles in this artifact"}}
 										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing articles follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
 									]}
+									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
 							{
