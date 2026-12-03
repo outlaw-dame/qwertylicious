@@ -17,7 +17,7 @@
 				<span class="recommends-icon" aria-hidden="true">{{icon "thumbs-up"}}</span>
 				<span class="flex-grow">
 					<span class="block bold">{{if ne "" .RecommendsName}}{{.RecommendsName}}{{else}}Publications {{.DisplayName}} recommends{{end}}</span>
-					<span class="block text-sm text-gray">{{$count}} {{if eq $count 1}}publication{{else}}publications{{end}}</span>
+					<span class="block text-sm text-gray">{{$count}} {{if eq $count 1}}publication{{else}}publications{{end}}{{if ne "" .RecommendsTopic}} · #{{.RecommendsTopic}}{{end}}</span>
 				</span>
 				<span class="recommends-faces" aria-hidden="true">
 					{{- $shown := 0 -}}

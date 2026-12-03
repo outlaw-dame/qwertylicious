@@ -368,7 +368,7 @@
 			]
 		}
 
-		// The list's name and description, loaded into the Recommends tab; the fields are Emissary's User fields
+		// The list's name, description, and topic, loaded into the Recommends tab; the fields are Emissary's User fields
 		settings-recommends-form: {
 			roles: ["self"]
 			steps: [
@@ -380,9 +380,12 @@
 						children: [
 							{type:"text", path:"recommendsName", label:"Name", description:"For example, What I read on Sundays. Left empty, it reads Publications you recommend. (PUBLIC)"}
 							{type:"textarea", path:"recommendsSummary", label:"Description", description:"A line or two about the list. Plain text. (PUBLIC)", options:{rows:3, showLimit:true}}
+							{type:"text", path:"recommendsTopic", label:"Topic", description:"One hashtag that says what the list is about, such as #poetry. Optional. Readers who follow it may be shown your list. (PUBLIC)", options:{placeholder:"#poetry"}}
 						]
 					}
 				}
+				// RULE: edit drops a topic that is not one hashtag without a word; set-data writes it again and shows why (see AGENTS.md)
+				{do:"set-data", from-form:["recommendsTopic"]}
 				{do:"save"}
 				{do:"inline-save-button"}
 			]
