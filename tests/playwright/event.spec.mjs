@@ -50,7 +50,15 @@ test.describe("calendar event modal", () => {
 			tabs: [...row.querySelectorAll("[role=tab]")].map((tab) => getComputedStyle(tab).fontSize),
 		}))
 		expect(sizes.buttons).toHaveLength(4)
-		expect(sizes.tabs).toHaveLength(3)
+		expect(sizes.tabs).toHaveLength(4)
 		expect(new Set([...sizes.buttons, ...sizes.tabs]), `buttons ${sizes.buttons.join(", ")}; tabs ${sizes.tabs.join(", ")}`).toEqual(new Set([sizes.tabs[0]]))
+	})
+
+	test("the Quotes tab sits with the others, and one line says who can reply and quote", async ({ page }) => {
+		await page.goto("/calendar")
+		await openEvent(page)
+
+		await expect(page.locator("#modal .qwerty-responses-row [role=tab]").last()).toHaveText("0 Quotes")
+		await expect(page.locator("#modal .qwerty-interactions")).toHaveText("Anyone can reply · Anyone can quote")
 	})
 })

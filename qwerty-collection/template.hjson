@@ -22,6 +22,9 @@
 			replyPolicy: {type:"string", enum:["", "everyone", "nobody"]}
 			// Emissary's virtual toggle over replyPolicy (TRUE is "everyone"), for Edit Artifact forms
 			allowReplies: {type:"boolean"}
+			// Who may quote the items: "" (the owner's default), "everyone", "followers", or "nobody" (FEP-044f).
+			// Items inherit it as their default through shareWithChildren, and an item's own choice overrides it.
+			quotePolicy: {type:"string", enum:["", "everyone", "followers", "nobody"]}
 			// A Map's default center: Los Angeles at creation, then set in Edit Map
 			location: {type:"object", properties: {
 				name: {type:"string"}
@@ -259,7 +262,10 @@
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
 									{type:"select", path:"data.sortDirection", label:"Sort", options:{provider:"qwerty-collection.sortDirections", required:true}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow Replies to all Episodes in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to episodes in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing episodes follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+									]}
 								]
 							}
 							{
@@ -295,7 +301,10 @@
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
 									{type:"select", path:"data.sortType", label:"Sort", description:"Custom lets you drag photos into any order.", options:{provider:"qwerty-collection.sortTypes", required:true}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all photos in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to photos in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing photos follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+									]}
 								]
 							}
 							{
@@ -338,7 +347,10 @@
 								label: General
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow Replies to all Places in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to places in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing places follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+									]}
 								]
 							}
 							{
@@ -390,7 +402,10 @@
 								label: General
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all events in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to events in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing events follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+									]}
 								]
 							}
 							{
@@ -440,7 +455,10 @@
 								label: General
 								children: [
 									{type:"text", path:"label", label:"Name", description:"Shown as this artifact's tab on your profile. (PUBLIC)", options:{required:true, autocomplete:"off"}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all events in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to events in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing events follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+									]}
 								]
 							}
 							{
@@ -484,7 +502,10 @@
 								children: [
 									{type:"text", path:"label", label:"Name", description:"Shown as this artifact's tab on your profile. (PUBLIC)", options:{required:true, autocomplete:"off"}}
 									{type:"select", path:"data.sortType", label:"Sort", description:"Custom lets you drag articles into any order.", options:{provider:"qwerty-collection.sortTypes", required:true}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all articles in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to articles in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"New and existing articles follow this unless one chooses its own.", options:{enum:[{value:"", label:"Your default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+									]}
 								]
 							}
 							{

@@ -283,6 +283,7 @@
 							{type:"toggle", path:"isIndexable", options:{text:"Make My Profile Indexable (include in search results)"}}
 							{type:"toggle", path:"isDiscoverable", options:{text:"Feature My Profile (directories, suggestions, and other people's Collections)"}}
 							{type:"toggle", path:"allowRecommend", options:{text:"Let Publications Recommend Me (on their Recommends lists)"}}
+							{type:"select", path:"quotePolicy", label:"Who Can Quote My New Posts", description:"An artifact or a post can choose its own. Changing this leaves earlier posts as they are.", options:{enum:[{value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
 						]}
 					}
 				]}

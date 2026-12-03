@@ -199,6 +199,14 @@
 									}
 									{
 										type:layout-vertical
+										label:"Interactions"
+										children:[
+											// Replies are the artifact's (shareWithChildren); quotes are the article's own choice, else the artifact's
+											{type:"select", path:"quotePolicy", label:"Who can quote this article", description:"Replies follow this artifact. A quote shows only the free part of an article.", options:{enum:[{value:"", label:"Same as this artifact"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+										]
+									}
+									{
+										type:layout-vertical
 										label:"Icon"
 										children:[
 											{type:"upload", path:"iconUrl", label:"Icon Image", description:"Shows on article lists. Aspect Ratio: square", options:{accept:"image/*", delete:"/{{.ID}}/delete-icon"}}
@@ -252,6 +260,14 @@
 										children:[
 											// The article's hashtags as checkboxes, with no label or description of its own (see AGENTS.md)
 											{type:"html-remote", path:"data.tags", options:{url:"/{{.ID}}/tag-options"}}
+										]
+									}
+									{
+										type:layout-vertical
+										label:"Interactions"
+										children:[
+											// Replies are the artifact's (shareWithChildren); quotes are the article's own choice, else the artifact's
+											{type:"select", path:"quotePolicy", label:"Who can quote this article", description:"Replies follow this artifact. A quote shows only the free part of an article.", options:{enum:[{value:"", label:"Same as this artifact"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
 										]
 									}
 									{
