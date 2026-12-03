@@ -55,6 +55,10 @@ A theme's `resources/` folder is served one file per URL, so nothing there corru
 - **The fine steps follow the anchors.** `gray01` to `gray05` split `gray00`–`gray10` into equal steps, and `gray15` is the midpoint of `gray10` and `gray20`.
 - **`--white` and `--black` never flip.** Use them for color on photos and saturated accents; page surfaces use `--gray00` and `--gray100`.
 
+## The theme's head writes `noindex` from the page's `IsIndexable`
+
+[includes-head.html](qwerty-theme/includes-head.html) writes `<meta name="robots" content="noindex">` whenever its dot's `IsIndexable` is false, the same block as Emissary's `theme-default`. Emissary decides it, never this package: a profile (`Outbox`) follows its owner's `isIndexable`, a Stream page (an Article, a collection item) is indexable only while it is published, anonymous visitors may view it, and its author's `isIndexable` is on, and sign-in, reset, and OAuth pages (`build.Theme`) never are. Until 2026-12-03 this head had no such block, so every Qwerty page was indexable whatever its author chose. Every dot that reaches `includes-head` must have `IsIndexable`, or the page answers 500; `page.html`'s builders and `theme-global`'s `build.Theme` all do. It needs the Emissary build whose Stream builder overrides `IsIndexable`; an older one leaves Stream pages indexable.
+
 ## The theme's settings are Domain `themeData`, and each select lists its default first
 
 The settings form in [theme.hjson](qwerty-theme/theme.hjson) ends with two selects, Colors and Navigation, which [page.html](qwerty-theme/page.html) reads through `.ThemeData`.
