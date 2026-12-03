@@ -68,6 +68,15 @@
 			{label:"Custom", value:"rank"}
 		]
 
+		// Who may find an artifact's items in search (searchScope, FEP-268d searchableBy).  Never wider than the
+		// profile's own search setting or the artifact's sharing; an artifact saved before it existed inherits,
+		// which reads as Anyone.  Anyone is first, so a form with no stored value shows what the items publish.
+		searchScopes: [
+			{label:"Anyone (if your profile is searchable)", value:"public"}
+			{label:"Followers", value:"followers"}
+			{label:"Only me", value:"none"}
+		]
+
 		// A Podcast's episode order by rank (data.sortDirection).  create sets Newest First.
 		sortDirections: [
 			{label:"Newest First", value:"desc"}

@@ -117,6 +117,13 @@
 							<button hx-get="/@me/publish" class="success text-sm turboclick">Publish Profile</button>
 						{{- end -}}
 
+						<!-- A publication is asked once here to let readers find its writing in search; the setting is off by default -->
+						{{- if .IsPublication -}}
+							{{- if not .IsIndexable -}}
+								<button hx-get="/@me/publish" class="text-sm turboclick qwerty-search-prompt">{{icon "search"}} Let Readers Find You in Search</button>
+							{{- end -}}
+						{{- end -}}
+
 					{{- else -}}
 
 						<!-- Emissary's base-outbox: follows in one click as the visitor's saved account, or opens the Follow modal -->

@@ -274,7 +274,7 @@
 			roles: ["self"]
 			steps: [
 				{do:"as-modal", steps:[
-					{do:"edit", form:{
+					{do:"edit", options:["show-gpc:{{.CanOfferPrivacyOptOut}}"], form:{
 						type:"layout-vertical"
 						label:"Publish Your Profile"
 						description:"This determines who can see your profile and interact with you online."
@@ -283,6 +283,9 @@
 							{type:"toggle", path:"isIndexable", options:{text:"Make My Profile Indexable (include in search results)"}}
 							{type:"toggle", path:"isDiscoverable", options:{text:"Feature My Profile (directories, suggestions, and other people's Collections)"}}
 							{type:"toggle", path:"allowRecommend", options:{text:"Let Publications Recommend Me (on their Recommends lists)"}}
+							{type:"toggle", path:"allowAiTraining", options:{text:"Allow AI Training (off asks that your profile and posts not be used to train AI)"}}
+							{type:"toggle", path:"privacyOptOut", options:{text:"Do Not Sell or Share (sends your browser's Global Privacy Control with your posts)", "show-if-option":"show-gpc"}}
+							{type:"html", description:"<div class='text-sm text-gray'>Search and AI signals are requests that well-behaved services honor; nothing can force every service to. Changing them updates your profile on other servers, and posts already sent keep the signals they were sent with.</div>"}
 						]}
 					}
 				]}
