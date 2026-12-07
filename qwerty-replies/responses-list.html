@@ -5,7 +5,7 @@
 
 <!-- Who may reply and quote, at a glance; its author opens the post's Interactions sheet from here -->
 {{- if .IsAuthor -}}
-	<button type="button" class="text-sm text-gray margin-bottom-sm qwerty-interactions" hx-get="/{{.StreamID}}/interactions" hx-push-url="false">{{icon "settings"}} {{.InteractionSummary}}</button>
+	<button type="button" class="text-sm text-gray margin-bottom-sm qwerty-interactions" aria-haspopup="dialog" aria-label="{{.InteractionSummary}}. Change who can reply and quote." hx-get="/{{.StreamID}}/interactions" hx-push-url="false">{{icon "settings"}} {{.InteractionSummary}}</button>
 {{- else -}}
 	<div class="text-sm text-gray margin-bottom-sm qwerty-interactions">{{.InteractionSummary}}</div>
 {{- end -}}

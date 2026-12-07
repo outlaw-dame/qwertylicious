@@ -7,6 +7,7 @@
 		"report": "playwright show-report"
 	},
 	"devDependencies": {
-		"@playwright/test": "1.63.0"
+		"@playwright/test": "1.63.0",
+		"hjson": "3.2.2"
 	}
 }

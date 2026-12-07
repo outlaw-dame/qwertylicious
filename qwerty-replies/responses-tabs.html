@@ -2,6 +2,10 @@
 {{- $tab := .QueryParam "tab" -}}
 {{- if and (ne "likes" $tab) (ne "shares" $tab) (ne "quotes" $tab) -}}{{- $tab = "replies" -}}{{- end -}}
 
+<!-- RULE: a visitor's Quotes list leaves out quotes that are not public (see .Quotes), so the count is of the quotes this viewer can see -->
+{{- $quoteCount := .QuoteCount -}}
+{{- if not .IsAuthor -}}{{- $quoteCount = len .Quotes -}}{{- end -}}
+
 <!-- RULE: margin-bottom-none drops the pills' own margin, so the tabs center on the buttons beside them on any page -->
 <div role="tablist" class="pills margin-bottom-none">
 	<a role="tab" class="turboclick" href="/{{.StreamID}}?tab=replies" hx-get="/{{.StreamID}}/responses?tab=replies" aria-selected="{{if eq `replies` $tab}}true{{else}}false{{end}}">
@@ -14,6 +18,6 @@
 		{{- .ShareCount }} {{ pluralize .ShareCount "Boost" "Boosts" -}}
 	</a>
 	<a role="tab" class="turboclick" href="/{{.StreamID}}?tab=quotes" hx-get="/{{.StreamID}}/responses?tab=quotes" aria-selected="{{if eq `quotes` $tab}}true{{else}}false{{end}}">
-		{{- .QuoteCount }} {{ pluralize .QuoteCount "Quote" "Quotes" -}}
+		{{- $quoteCount }} {{ pluralize $quoteCount "Quote" "Quotes" -}}
 	</a>
 </div>

@@ -163,7 +163,7 @@
 					{do:"if", condition:"{{eq ((.Parent `view`).DataString `sortType`) `rank`}}", then:[
 						{
 							do: edit
-							options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete"]
+							options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete", "private:{{not .IsPublic}}", "inherits-everyone:{{eq .InheritedQuotePolicy `everyone`}}", "inherits-followers:{{eq .InheritedQuotePolicy `followers`}}", "inherits-nobody:{{eq .InheritedQuotePolicy `nobody`}}"]
 							form: {
 								type: layout-tabs
 								label: Article Properties
@@ -202,7 +202,11 @@
 										label:"Interactions"
 										children:[
 											// Replies are the artifact's (shareWithChildren); quotes are the article's own choice, else the artifact's
-											{type:"select", path:"quotePolicy", label:"Who can quote this article", description:"Replies follow this artifact. A quote shows only the free part of an article.", options:{enum:[{value:"", label:"Same as this artifact"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+											{type:"select", path:"quotePolicy", label:"Who can quote this article", description:"Replies follow this artifact.", options:{"hide-if-option":"private", enum:[{value:"", label:"Same as this artifact"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+											{type:"html", options:{"show-if-option":"inherits-everyone", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>Same as this artifact means Anyone.</div>"}
+											{type:"html", options:{"show-if-option":"inherits-followers", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>Same as this artifact means Followers only.</div>"}
+											{type:"html", options:{"show-if-option":"inherits-nobody", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>Same as this artifact means Just me.</div>"}
+											{type:"html", options:{"show-if-option":"private"}, description:"<div class='text-sm text-gray'>A private article can't be quoted.</div>"}
 										]
 									}
 									{
@@ -227,7 +231,7 @@
 					], else:[
 						{
 							do: edit
-							options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete"]
+							options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete", "private:{{not .IsPublic}}", "inherits-everyone:{{eq .InheritedQuotePolicy `everyone`}}", "inherits-followers:{{eq .InheritedQuotePolicy `followers`}}", "inherits-nobody:{{eq .InheritedQuotePolicy `nobody`}}"]
 							form: {
 								type: layout-tabs
 								label: Article Properties
@@ -267,7 +271,11 @@
 										label:"Interactions"
 										children:[
 											// Replies are the artifact's (shareWithChildren); quotes are the article's own choice, else the artifact's
-											{type:"select", path:"quotePolicy", label:"Who can quote this article", description:"Replies follow this artifact. A quote shows only the free part of an article.", options:{enum:[{value:"", label:"Same as this artifact"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+											{type:"select", path:"quotePolicy", label:"Who can quote this article", description:"Replies follow this artifact.", options:{"hide-if-option":"private", enum:[{value:"", label:"Same as this artifact"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+											{type:"html", options:{"show-if-option":"inherits-everyone", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>Same as this artifact means Anyone.</div>"}
+											{type:"html", options:{"show-if-option":"inherits-followers", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>Same as this artifact means Followers only.</div>"}
+											{type:"html", options:{"show-if-option":"inherits-nobody", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>Same as this artifact means Just me.</div>"}
+											{type:"html", options:{"show-if-option":"private"}, description:"<div class='text-sm text-gray'>A private article can't be quoted.</div>"}
 										]
 									}
 									{
