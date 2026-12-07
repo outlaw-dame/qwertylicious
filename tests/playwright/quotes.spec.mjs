@@ -167,6 +167,23 @@ test.describe("the quote forms", () => {
 		}
 	})
 
+	test("an Edit Artifact form shows the owner's actual default from OwnerQuotePolicy, and the generic wording when it is empty", () => {
+		const artifacts = quoteForms().filter(({ folder }) => folder == "qwerty-collection")
+		expect(artifacts).toHaveLength(6)
+
+		for (const { step, select, form } of artifacts) {
+			for (const [policy, label] of [["everyone", "Anyone"], ["followers", "Followers only"], ["nobody", "Just me"]]) {
+				expect(step.options.some((option) => option.startsWith(`owner-${policy}:`) && option.includes("OwnerQuotePolicy") && option.includes(`\`${policy}\``))).toBe(true)
+				const hint = elements(form).find((element) => element.type == "html" && element.options?.["show-if-option"] == `owner-${policy}`)
+				expect(hint.options["hide-if-option"]).toBe("private")
+				expect(hint.description).toContain(`My default is currently ${label}.`)
+			}
+			// an empty policy matches none of the three, so no hint shows and the label and description stay generic
+			expect(select.options.enum[0].label).toBe("My default")
+			expect(select.description).toContain("My default is the one set in Publish")
+		}
+	})
+
 	test("every Edit Artifact form with a reply toggle, but Notes' (see AGENTS.md), has the quote select, and the artifact's schema allows its values", () => {
 		const collection = definition("qwerty-collection")
 		const withReplies = [...walk(collection)].map(([node]) => node).filter((node) => (node.do == "edit") && node.form && elements(node.form).some((element) => element.path == "allowReplies" && !element.options.text.includes("Notes")))

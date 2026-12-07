@@ -56,17 +56,18 @@ type Document struct {
 
 // State is everything the stub builder answers
 type State struct {
-	Template        string              `json:"template"`
-	StreamID        string              `json:"streamId"`
-	Permalink       string              `json:"permalink"`
-	Tab             string              `json:"tab"`
-	IsAuthor        bool                `json:"isAuthor"`
-	IsAuthenticated bool                `json:"isAuthenticated"`
-	AcceptsReplies  bool                `json:"acceptsReplies"`
-	Summary         string              `json:"summary"`
-	QuoteCount      int                 `json:"quoteCount"`
-	Quotes          []Quote             `json:"quotes"`
-	Documents       map[string]Document `json:"documents"`
+	Template         string              `json:"template"`
+	StreamID         string              `json:"streamId"`
+	Permalink        string              `json:"permalink"`
+	Tab              string              `json:"tab"`
+	IsAuthor         bool                `json:"isAuthor"`
+	IsAuthenticated  bool                `json:"isAuthenticated"`
+	AcceptsReplies   bool                `json:"acceptsReplies"`
+	Summary          string              `json:"summary"`
+	QuoteCount       int                 `json:"quoteCount"`
+	OwnerQuotePolicy string              `json:"ownerQuotePolicy"`
+	Quotes           []Quote             `json:"quotes"`
+	Documents        map[string]Document `json:"documents"`
 }
 
 // Builder stands in for Emissary's build.Stream
@@ -89,6 +90,7 @@ func (b *Builder) ReplyCount() int                    { return 0 }
 func (b *Builder) LikeCount() int                     { return 0 }
 func (b *Builder) ShareCount() int                    { return 0 }
 func (b *Builder) QuoteCount() int                    { return b.state.QuoteCount }
+func (b *Builder) OwnerQuotePolicy() string           { return b.state.OwnerQuotePolicy }
 func (b *Builder) UserCan(string) bool                { return false }
 func (b *Builder) View(string) string                 { return "" }
 func (b *Builder) LikeLinksAfter(string, int) []Link  { return nil }
