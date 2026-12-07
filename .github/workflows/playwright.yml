@@ -1,0 +1,102 @@
+# Runs the Playwright suite in tests/playwright on Chromium and WebKit, light and dark.
+#
+# The suite reads Emissary's built-in templates from a sibling checkout, so this job
+# checks out Emissary at a pinned commit. Bump EMISSARY_REF on purpose when the
+# templates the tests depend on change.
+name: Playwright
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The job only reads code. Nothing here needs to write to the repo, PRs, or packages.
+permissions:
+  contents: read
+
+# A new push to the same branch or PR replaces the run that is still going.
+concurrency:
+  group: playwright-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  EMISSARY_REF: f496bef3d90bc50266074a8547faef75516775b7
+
+jobs:
+  playwright:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tests/playwright
+    steps:
+      - name: Check out qwertylicious
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The test server finds Emissary through EMISSARY_DIR, set in the test step below.
+      - name: Check out Emissary
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: outlaw-dame/emissary
+          ref: ${{ env.EMISSARY_REF }}
+          path: emissary
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/playwright/package-lock.json
+
+      # Only needed once the quote specs exist: the server builds render/main.go with
+      # `go build` on first use. It is harmless on branches that don't have that helper yet.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - name: Install npm packages
+        run: npm ci
+
+      # The browser download is cached per Playwright version. System libraries are
+      # installed every run because they live outside the cached folder.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install browsers and system libraries
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Install system libraries only (browsers came from cache)
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium webkit
+
+      - name: Run Playwright tests
+        env:
+          EMISSARY_DIR: ${{ github.workspace }}/emissary
+        run: npx playwright test
+
+      # Reports and traces can be large and are only useful when something broke.
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            tests/playwright/playwright-report/
+            tests/playwright/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
