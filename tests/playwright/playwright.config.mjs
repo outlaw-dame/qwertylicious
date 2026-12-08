@@ -25,5 +25,7 @@ export default defineConfig({
 		command: `node server.mjs ${port}`,
 		url: `http://127.0.0.1:${port}/healthz`,
 		reuseExistingServer: !process.env.CI,
+		// the server compiles render/main.go before it answers, which takes a while on a cold runner
+		timeout: 120_000,
 	},
 })
