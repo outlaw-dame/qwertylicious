@@ -1,0 +1,6 @@
+{{- /* A thread's messages, oldest first, as a live log: a message added to it is read out by a screen reader.  Takes a ConversationView. */ -}}
+<ol id="messages" class="msg-list" role="log" aria-label="Messages" aria-relevant="additions" tabindex="0" script="init set my scrollTop to my scrollHeight">
+	{{- range $i, $m := .Messages -}}
+		{{- template "conversations-message" (array $ $i "") -}}
+	{{- end -}}
+</ol>

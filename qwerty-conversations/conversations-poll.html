@@ -1,0 +1,78 @@
+{{- /*
+	A poll inside a message bubble: a ballot for a viewer who may vote, results for everyone else.  It uses the same
+	classes as Emissary's note poll (stream-outbox-message/poll.html) so a poll looks the same everywhere, but it draws a
+	model.PollView and votes through the conversation's own action, which swaps the whole bubble.  .Poll has already
+	applied every visibility rule (hidden totals, the author's own view, a closed poll), so this file only draws.
+	Takes (array $threadID $token $poll).
+*/ -}}
+{{- $threadID := index . 0 -}}
+{{- $token := index . 1 -}}
+{{- $poll := index . 2 -}}
+<div class="poll msg-poll">
+
+	{{- if $poll.CanVote -}}
+
+		<form class="poll-ballot" hx-post="/@me/conversations/vote?thread={{$threadID}}&amp;message={{$token}}" hx-target="closest .msg" hx-swap="outerHTML" hx-push-url="false">
+			<input type="hidden" name="message" value="{{$token}}">
+			<fieldset>
+				<legend class="poll-legend">{{if $poll.Multiple}}Choose one or more{{else}}Choose one{{end}}</legend>
+				{{- range $poll.Options -}}
+					<label class="poll-option">
+						{{- if $poll.Multiple -}}
+							<input type="checkbox" name="choice" value="{{.Index}}">
+						{{- else -}}
+							<input type="radio" name="choice" value="{{.Index}}" required>
+						{{- end -}}
+						<span>{{.Title}}</span>
+					</label>
+				{{- end -}}
+			</fieldset>
+			<button type="submit" class="primary text-sm htmx-request-hide">Vote</button>
+			<button type="button" class="primary text-sm htmx-request-show" disabled>Voting...</button>
+		</form>
+
+	{{- else -}}
+
+		<ul class="poll-results" aria-label="Poll results">
+			{{- range $poll.Options -}}
+				<li class="poll-result{{if .Leading}} poll-leading{{end}}{{if .Chosen}} poll-chosen{{end}}">
+					<div class="poll-result-label">
+						<span class="poll-result-title">
+							{{.Title}}
+							{{- if .Chosen -}}
+								<span class="poll-check" aria-hidden="true"> {{icon "check-circle-fill"}}</span><span class="hide-visual"> (your vote)</span>
+							{{- end -}}
+						</span>
+						{{- if $poll.ShowTotals -}}
+							<span class="poll-percent">{{.Percent}}%</span>
+						{{- end -}}
+					</div>
+					{{- if $poll.ShowTotals -}}
+						<progress class="poll-bar" max="100" value="{{.Percent}}" aria-hidden="true"></progress>
+					{{- end -}}
+				</li>
+			{{- end -}}
+		</ul>
+
+	{{- end -}}
+
+	<div class="poll-meta text-sm">
+		<span>{{$poll.VotersCount}} {{if eq $poll.VotersCount 1}}person{{else}}people{{end}}</span>
+		{{- if not $poll.EndTime.IsZero -}}
+			<span> &middot; </span>
+			{{- if $poll.Expired -}}
+				<span>Closed <time datetime="{{isoDate $poll.EndTime}}">{{humanizeTime $poll.EndTime}}</time></span>
+			{{- else -}}
+				<span>Ends <time datetime="{{isoDate $poll.EndTime}}">{{humanizeTime $poll.EndTime}}</time></span>
+			{{- end -}}
+		{{- end -}}
+		{{- if and $poll.Voted (not $poll.IsAuthor) -}}
+			<span> &middot; </span><span class="poll-voted">You voted</span>
+		{{- end -}}
+		{{- if $poll.OnlyAuthor -}}
+			<span> &middot; </span><span>Only you can see the results until the poll closes</span>
+		{{- else if not $poll.ShowTotals -}}
+			<span> &middot; </span><span>Results are hidden until the poll closes</span>
+		{{- end -}}
+	</div>
+</div>

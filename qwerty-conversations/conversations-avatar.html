@@ -1,0 +1,8 @@
+{{- /* A person's picture, or a plain person icon when they have none.  Decorative: their name is always printed beside it. */ -}}
+<span class="avatar conv-avatar" aria-hidden="true">
+	{{- if .IconURL -}}
+		<img src="{{.IconURL}}" alt="" loading="lazy" referrerpolicy="no-referrer">
+	{{- else -}}
+		{{icon "person-fill"}}
+	{{- end -}}
+</span>

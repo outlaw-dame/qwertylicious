@@ -1,0 +1,91 @@
+{{- /*
+	One message in a thread, drawn from its place in the thread: a run is the messages in a row from one sender on one day,
+	the sender's name sits above a run in a group, the picture beside its last bubble, and only that bubble gets a tail.
+
+	Takes (array $thread $i $mode) where $thread is a ConversationView and $i the message's position in it.  $mode is
+	"" for the bubble with its day heading, "bubble" for the bubble alone (what an edit or a vote swaps in), and "oob"
+	for the bubble as an out-of-band replacement (the message before a new one, which loses its tail).  The only
+	trusted HTML here is a message's HTML, which the service has already sanitized.
+*/ -}}
+{{- $thread := index . 0 -}}
+{{- $i := index . 1 -}}
+{{- $mode := index . 2 -}}
+{{- $m := index $thread.Messages $i -}}
+
+{{- /* Where this message sits in its run.  The if blocks keep a neighbour from being read when there is none. */ -}}
+{{- $first := true -}}
+{{- $newDay := true -}}
+{{- if gt $i 0 -}}
+	{{- $before := index $thread.Messages (subtract $i 1) -}}
+	{{- $newDay = ne (longDate $before.Created) (longDate $m.Created) -}}
+	{{- if not $newDay -}}
+		{{- $first = not (and (eq $before.Mine $m.Mine) (eq $before.Author.ActorURL $m.Author.ActorURL)) -}}
+	{{- end -}}
+{{- end -}}
+{{- $last := true -}}
+{{- if lt (inc $i) (len $thread.Messages) -}}
+	{{- $after := index $thread.Messages (inc $i) -}}
+	{{- if eq (longDate $after.Created) (longDate $m.Created) -}}
+		{{- $last = not (and (eq $after.Mine $m.Mine) (eq $after.Author.ActorURL $m.Author.ActorURL)) -}}
+	{{- end -}}
+{{- end -}}
+
+{{- if and $newDay (eq $mode "") -}}
+	<li class="msg-day"><time datetime="{{isoDate $m.Created}}">{{longDate $m.Created}}</time></li>
+{{- end -}}
+
+<li id="msg-{{$m.Token}}" class="msg {{if $m.Mine}}msg-mine{{else}}msg-theirs{{end}}{{if $first}} msg-first{{end}}{{if $last}} msg-last{{end}}"{{if eq $mode "oob"}} hx-swap-oob="true"{{end}}>
+
+	{{- if and $first (not $m.Mine) $thread.IsGroup -}}
+		<div class="msg-sender text-sm">{{$m.Author.Label}}</div>
+	{{- end -}}
+
+	{{- if and $last (not $m.Mine) -}}
+		{{- template "conversations-avatar" $m.Author -}}
+	{{- end -}}
+
+	<div class="msg-bubble">
+		<span class="hide-visual">{{if $m.Mine}}You{{else}}{{$m.Author.Label}}{{end}}: </span>
+
+		{{- if $m.SpoilerText -}}
+			<details class="msg-spoiler">
+				<summary>{{$m.SpoilerText}}</summary>
+				<div class="msg-text">{{$m.HTML}}</div>
+			</details>
+		{{- else if $m.HTML -}}
+			<div class="msg-text">{{$m.HTML}}</div>
+		{{- end -}}
+
+		{{- if $m.Poll -}}
+			{{- template "conversations-poll" (array $thread.ID $m.Token $m.Poll) -}}
+		{{- end -}}
+	</div>
+
+	{{- if or $last $m.IsEdited -}}
+		<div class="msg-meta text-sm">
+			<time datetime="{{isoDate $m.Created}}">{{shortTime $m.Created}}</time>
+			{{- if $m.IsEdited -}}
+				<span aria-hidden="true"> &middot; </span>
+				<span class="msg-edited"><time datetime="{{isoDate $m.Edited}}" title="Edited {{dateTime $m.Edited}}">Edited<span class="hide-visual"> {{dateTime $m.Edited}}</span></time></span>
+			{{- end -}}
+		</div>
+	{{- end -}}
+
+	{{- /* Only the User's own text bubbles are edited.  A poll's choices cannot change, so a poll message has no editor. */ -}}
+	{{- if and $m.Mine (not $m.Poll) -}}
+		<details class="msg-edit" script="on toggle if my open then call (first <textarea/> in me).focus() end end">
+			<summary class="msg-edit-toggle">{{icon "pencil"}} Edit<span class="hide-visual"> message</span></summary>
+			<form class="msg-editor" hx-post="/@me/conversations/edit?thread={{$thread.ID}}&amp;message={{$m.Token}}" hx-target="closest .msg" hx-swap="outerHTML" hx-push-url="false" hx-disabled-elt="find button">
+				<input type="hidden" name="message" value="{{$m.Token}}">
+				<label class="text-sm" for="edit-text-{{$m.Token}}">Edit message</label>
+				<textarea id="edit-text-{{$m.Token}}" name="text" rows="3" maxlength="500" required>{{$m.Text}}</textarea>
+				<label class="text-sm" for="edit-spoiler-{{$m.Token}}">Content warning (optional)</label>
+				<input id="edit-spoiler-{{$m.Token}}" type="text" name="spoiler" maxlength="500" value="{{$m.SpoilerText}}">
+				<div class="msg-editor-buttons">
+					<button type="submit" class="primary text-sm">Save</button>
+					<button type="button" class="text-sm" script="on click remove @open from closest <details/>">Cancel</button>
+				</div>
+			</form>
+		</details>
+	{{- end -}}
+</li>

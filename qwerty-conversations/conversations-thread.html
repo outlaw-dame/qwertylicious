@@ -1,0 +1,58 @@
+{{- /*
+	One open thread: its header, its messages (newest at the bottom, scrolled into view), and the reply box.  Every
+	state the builder can answer is drawn: a thread that is empty is one that is not the User's or does not exist,
+	and the two look the same on purpose.
+*/ -}}
+{{- $thread := .Thread (.QueryParam "thread") -}}
+
+{{- if $thread.IsEmpty -}}
+
+	<header class="conv-header">
+		<a class="conv-back turboclick" href="/@me/conversations" aria-label="Back to conversations">{{icon "chevron-left"}}</a>
+		<h2 class="conv-title">Conversation</h2>
+	</header>
+	<div class="conv-placeholder">
+		<p>That conversation is not available.</p>
+	</div>
+
+{{- else -}}
+
+	<header class="conv-header">
+		<a class="conv-back turboclick" href="/@me/conversations" aria-label="Back to conversations">{{icon "chevron-left"}}</a>
+		{{- if $thread.IsGroup -}}
+			<span class="avatar conv-avatar conv-avatar-group" aria-hidden="true">{{icon "people-fill"}}</span>
+		{{- else -}}
+			{{- range $thread.Participants -}}
+				{{- template "conversations-avatar" . -}}
+			{{- end -}}
+		{{- end -}}
+		<h2 class="conv-title">{{$thread.Title}}</h2>
+	</header>
+
+	{{- template "conversations-messages" $thread -}}
+
+	<form class="conv-reply" hx-post="/@me/conversations/send?thread={{$thread.ID}}" hx-target="#messages" hx-swap="beforeend" hx-push-url="false" hx-disabled-elt="find button"
+		script="on htmx:afterRequest
+					if event.detail.successful and not event.detail.xhr.getResponseHeader('HX-Retarget') then
+						call me.reset()
+						set #messages's scrollTop to #messages's scrollHeight
+					end
+				end
+				on keydown[key == 'Enter' and (metaKey or ctrlKey)]
+					halt the event
+					call me.requestSubmit()
+				end">
+		<input type="hidden" name="thread" value="{{$thread.ID}}">
+		<label class="hide-visual" for="conv-reply-text">Message</label>
+		<textarea id="conv-reply-text" name="text" rows="2" maxlength="500" required placeholder="Message" enterkeyhint="send" autocomplete="off"></textarea>
+		<button type="submit" class="primary conv-send">{{icon "send-fill"}} Send</button>
+		<p id="htmx-response-message" class="conv-error text-sm" role="alert"></p>
+	</form>
+
+	{{- if $thread.Unread -}}
+		<form hx-post="/@me/conversations/read" hx-trigger="load" hx-swap="none" hx-push-url="false">
+			<input type="hidden" name="thread" value="{{$thread.ID}}">
+		</form>
+	{{- end -}}
+
+{{- end -}}

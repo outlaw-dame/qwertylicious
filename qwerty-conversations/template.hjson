@@ -1,0 +1,86 @@
+{
+	// The web conversation view: the signed-in User's direct and group messages, a list beside one open thread.
+	// Emissary builds /@me/conversations from whichever Template has role user-conversations (and model Conversations),
+	// so this ID differs from the "user-conversations" an MLS app may ship, which still wins if it is installed.
+	// Needs an Emissary that has Conversations.Threads, Conversations.Thread and the four conversation steps (see AGENTS.md).
+	templateId: qwerty-conversations
+	templateRole: user-conversations
+	category: Special
+	model: Conversations
+	label: Qwertylicious Conversations
+	description: Direct and group messages as a conversation list and message thread, with polls, edits, and a reply box
+	icon: chat
+	extends: ["base-social"]
+	containedBy: []
+
+	schema: {
+		title: User Conversations
+		type: object
+		properties: {}
+	}
+
+	states: {
+		default: {
+			label: Conversations only has the default state
+		}
+	}
+
+	roles: {}
+
+	bundles: {
+		stylesheet: {
+			content-type: "text/css"
+		}
+	}
+
+	actions: {
+
+		// The list, and the open thread beside it (?thread=).  Nothing here is cacheable: it is one person's messages.
+		index: {
+			roles: ["self"]
+			steps: [
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
+		// Sends the reply box's text to the thread's own people, then draws the new message to append
+		// (and the one before it, whose tail it takes away).  The form's ?thread= says which thread to draw.
+		send: {
+			roles: ["self"]
+			steps: [
+				{do:"send-conversation-message"}
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html", file:"conversations-sent"}
+			]
+		}
+
+		// Changes the text and content warning of one of the User's own messages, then draws that bubble again
+		edit: {
+			roles: ["self"]
+			steps: [
+				{do:"edit-conversation-message"}
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html", file:"conversations-one"}
+			]
+		}
+
+		// Casts the User's ballot on a poll in a message they were sent, then draws that bubble again
+		vote: {
+			roles: ["self"]
+			steps: [
+				{do:"vote-conversation-poll"}
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html", file:"conversations-one"}
+			]
+		}
+
+		// Marks the thread's messages read.  The thread posts this once, when it opens.
+		read: {
+			roles: ["self"]
+			steps: [
+				{do:"mark-conversation-read"}
+			]
+		}
+	}
+}

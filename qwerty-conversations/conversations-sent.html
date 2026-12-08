@@ -1,0 +1,12 @@
+{{- /*
+	What the reply box swaps in after a send: the new message, appended, and the message before it drawn again out of
+	band, because it is no longer the last of its run and so loses its tail.  ?thread= names the thread.
+*/ -}}
+{{- $thread := .Thread (.QueryParam "thread") -}}
+{{- $count := len $thread.Messages -}}
+{{- if gt $count 1 -}}
+	{{- template "conversations-message" (array $thread (subtract $count 2) "oob") -}}
+{{- end -}}
+{{- if gt $count 0 -}}
+	{{- template "conversations-message" (array $thread (subtract $count 1) "") -}}
+{{- end -}}

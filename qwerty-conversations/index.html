@@ -1,0 +1,25 @@
+{{- /*
+	The conversation view: the list of conversations beside the open thread.  Below 640px only one shows at a time,
+	the thread when ?thread= names one the User has, the list otherwise.  Everything the builder returns is the signed-in
+	User's own, so a thread that is not theirs draws exactly as one that does not exist.
+*/ -}}
+{{- $threadID := .QueryParam "thread" -}}
+<div class="conversations" data-open="{{if $threadID}}true{{else}}false{{end}}">
+
+	<link rel="stylesheet" href="/.templates/qwerty-conversations/stylesheet">
+
+	<section class="conv-list-pane" aria-labelledby="conv-list-title">
+		{{- template "conversations-list" . -}}
+	</section>
+
+	<section class="conv-thread-pane" aria-label="Messages">
+		{{- if $threadID -}}
+			{{- template "conversations-thread" . -}}
+		{{- else -}}
+			<div class="conv-placeholder">
+				<span class="conv-placeholder-icon" aria-hidden="true">{{icon "chat"}}</span>
+				<p>Choose a conversation to read it.</p>
+			</div>
+		{{- end -}}
+	</section>
+</div>
