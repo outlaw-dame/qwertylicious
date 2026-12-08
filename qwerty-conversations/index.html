@@ -101,12 +101,13 @@
 				let timer = 0
 
 				async function run() {
-					if (!wanted || running || waiting || stop.signal.aborted || document.hidden || held()) {
-						return
-					}
-					// The view was swapped out of the page, so this refresh is over
+					// The view was swapped out of the page, so this refresh is over.  This is checked before anything is
+					// wanted, so a tab that comes back to another page lets go of the stream too.
 					if (!root.isConnected) {
 						view.abort()
+						return
+					}
+					if (!wanted || running || waiting || stop.signal.aborted || document.hidden || held()) {
 						return
 					}
 					wanted = false

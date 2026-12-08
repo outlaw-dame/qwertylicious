@@ -79,8 +79,9 @@
 		return result
 	}
 
-	// schedule reconnects after `delay` milliseconds, unless the page is hidden: then it waits to be shown
-	function schedule(connection, delay) {
+	// schedule runs `next` (open or start) after `delay` milliseconds, unless the page is hidden: then it waits to
+	// be shown
+	function schedule(connection, delay, next) {
 		clearTimeout(connection.timer)
 		connection.timer = setTimeout(function () {
 			if (connection.stopped) return
@@ -88,15 +89,16 @@
 				connection.waiting = true
 				return
 			}
-			open(connection)
+			next(connection)
 		}, delay)
 	}
 
-	// failed backs off: 1s, 2s, 4s ... 30s, with jitter so tabs do not reconnect in step
+	// failed backs off: 1s, 2s, 4s ... 30s, with jitter so tabs do not reconnect in step. It retries the first
+	// read, not the live connection, so the saved offset and the catch-up are not skipped.
 	function failed(connection) {
 		var delay = Math.min(maximumDelay, minimumDelay * Math.pow(2, connection.failures))
 		connection.failures++
-		schedule(connection, delay / 2 + Math.random() * (delay / 2))
+		schedule(connection, delay / 2 + Math.random() * (delay / 2), start)
 	}
 
 	// caughtUp fires the one catch-up event a page asked for (data-qwerty-stream-catchup), unless one already went
@@ -211,7 +213,7 @@
 			// A connection that delivered a control event ended normally: reopen at once. Otherwise back off,
 			// and re-check the stream first (it may answer 410 for an offset that is gone).
 			if (heard) {
-				schedule(connection, 0)
+				schedule(connection, 0, open)
 			} else {
 				clearTimeout(connection.timer)
 				connection.timer = setTimeout(function () {
@@ -223,10 +225,14 @@
 
 	// fallback relays an older server's plain SSE nudges as the same window event
 	function fallback(connection) {
-		if (!connection.fallbackURL) return
+		if (connection.stopped || !connection.fallbackURL) return
 		connection.fallback = new EventSource(connection.fallbackURL, { withCredentials: true })
+		// The browser reconnects a dropped EventSource itself and has no offset to replay, so a page that asked for
+		// a catch-up gets one on every open: whatever happened while the connection was down is refreshed.
 		connection.fallback.onopen = function () {
-			caughtUp(connection, [])
+			if (!connection.catchup) return
+			connection.caughtUp = true
+			fire(connection, [])
 		}
 		connection.fallback.onmessage = function () {
 			fire(connection, [])

@@ -1333,6 +1333,16 @@ test.describe("Live refresh", () => {
 		expect(await page.evaluate(() => Object.keys(window.qwertyStreams.connections))).toEqual([])
 	})
 
+	test("lets go of the stream when the tab is shown again on another page, with no event", async ({ page }) => {
+		await ready(page, "g_trip")
+		await settled(page)
+		await page.evaluate(() => document.querySelector(".conversations").remove())
+		await show(page, true)
+		await show(page, false)
+		await live(page, 0)
+		expect(await page.evaluate(() => Object.keys(window.qwertyStreams.connections))).toEqual([])
+	})
+
 	test("names a fixed stream and the signed-in account, whatever the address says", async ({ page }) => {
 		await page.goto(`/@me/conversations?thread=g_trip%22%20data-qwerty-stream%3D%22%2F%40evil%2Fstreams%2Fx&owner=someone-else`)
 		const element = page.locator("[data-qwerty-stream]")

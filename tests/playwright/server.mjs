@@ -931,7 +931,7 @@ const streamStates = new Map()
 
 // newStreamState is a stream with nothing in it
 function newStreamState() {
-	return { seq: 0, entries: [], retain: 0, legacy: false, deny: false, redirect: false, lifetime: 55000, live: new Set(), legacyLive: new Set(), badge: 0, redraws: 0, reads: [] }
+	return { seq: 0, entries: [], retain: 0, legacy: false, deny: false, failReads: 0, redirect: false, lifetime: 55000, live: new Set(), legacyLive: new Set(), badge: 0, redraws: 0, reads: [] }
 }
 
 // streamState returns the test's stream, made on first use
@@ -1036,6 +1036,10 @@ function streamRoute(request, response, path, query) {
 		if (query.has("retain")) state.retain = Number(query.get("retain"))
 		if (query.has("lifetime")) state.lifetime = Number(query.get("lifetime"))
 		if (query.has("redirect")) state.redirect = query.get("redirect") == "1"
+		// ?failreads=N answers the next N plain reads with a 500, as a server that is briefly down does
+		// ?dropLegacy=1 ends the older route's open connections, and the browser reconnects them by itself
+		if (query.get("dropLegacy") == "1") for (const live of state.legacyLive) live.end()
+		if (query.has("failreads")) state.failReads = Number(query.get("failreads"))
 		response.writeHead(204)
 		response.end()
 		return true
@@ -1100,6 +1104,13 @@ function serveStream(state, request, response, query) {
 	if (state.deny) {
 		response.writeHead(401, { "Cache-Control": "no-store" })
 		response.end()
+		return
+	}
+
+	if (state.failReads > 0 && live != "sse") {
+		state.failReads--
+		response.writeHead(500, { "Cache-Control": "no-store" })
+		response.end("unavailable")
 		return
 	}
 
