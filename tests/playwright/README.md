@@ -4,6 +4,8 @@ Browser tests for qwertylicious's styles and scripts. Each spec runs four times:
 
 ## Running them
 
+The event and Timeline entry modals and `/quotes` draw `qwerty-event/responses.html` and `qwerty-timeline-entry/responses.html` through their real `qwerty-replies` partials, using `render/main.go`, which stands in for Emissary's builder only. The server builds it with `go build` the first time one is drawn, so those specs need Go (1.22 or newer) on the PATH.
+
 ```sh
 cd tests/playwright
 npm install
@@ -34,6 +36,7 @@ npx playwright show-report        # the HTML report of the last run
 | `/.themes/global/resources/sortable-1.15.7/Sortable.min.js` | Emissary's Sortable, at the path `sortContainer` and the `upload-multiple` script load it from, never cached so that every load is a request |
 | `/episode` | A page with the first of three episodes open in its modal |
 | `/entry` | A page with the first of three Timeline entries open in its modal |
+| `/quotes?viewer=&id=` | A post's response bar, as its author or as a visitor (`viewer=author`), with three quotes: one public, one not public, and one whose post did not load. `/{id}/responses?tab=` redraws a tab, `/{id}/interactions` answers with `as-modal`'s headers, and `/{id}/detach-quote` revokes one quote for the author and answers 303 to the Quotes tab |
 | `/calendar` | A page with one button that opens a Calendar event's modal |
 | `/{id}/modal` | An episode's, an entry's, the event's, or a photo post's modal, with the headers Emissary's `as-modal` sends |
 | `/podcast-list` | One row of a podcast's episode list |

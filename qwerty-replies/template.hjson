@@ -35,6 +35,39 @@
 			]
 		}
 
+		// Who may quote this item, its own choice over its artifact's (FEP-044f): the post's Interactions sheet,
+		// opened from the line above its responses.  Replies stay the artifact's, so the sheet only names them.
+		interactions: {
+			roles: ["author"]
+			steps: [
+				{do:"as-modal", steps:[
+					{do:"edit", options:["private:{{not .IsPublic}}", "inherits-everyone:{{eq .InheritedQuotePolicy `everyone`}}", "inherits-followers:{{eq .InheritedQuotePolicy `followers`}}", "inherits-nobody:{{eq .InheritedQuotePolicy `nobody`}}"], form:{
+						type: "layout-vertical"
+						label: "Interactions"
+						children: [
+							{type:"select", path:"quotePolicy", label:"Who can quote this post", description:"Replies follow this artifact. Taking your post out of one quote is in its Quotes tab.", options:{"hide-if-option":"private", enum:[{value:"", label:"Same as this artifact"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+							{type:"html", options:{"show-if-option":"inherits-everyone", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>Same as this artifact means Anyone.</div>"}
+							{type:"html", options:{"show-if-option":"inherits-followers", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>Same as this artifact means Followers only.</div>"}
+							{type:"html", options:{"show-if-option":"inherits-nobody", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>Same as this artifact means Just me.</div>"}
+							{type:"html", options:{"show-if-option":"private"}, description:"<div class='text-sm text-gray'>A private post can't be quoted.</div>"}
+						]
+					}}
+				]}
+				{do:"save", comment:"Interactions updated"}
+				{do:"refresh-page"}
+			]
+		}
+
+		// Takes this item out of one quote (Bluesky's "Detach quote"): revokes the posted quoteAuthorizationId,
+		// which must be the signed-in author's own, and draws the Quotes tab again
+		detach-quote: {
+			roles: ["author"]
+			steps: [
+				{do:"detach-quote"}
+				{do:"redirect-to", method:"post", status:303, url:"/{{.StreamID}}/responses?tab=quotes"}
+			]
+		}
+
 		// One reply (?id=), re-drawn with ?reveal=true when a visitor shows a reply their rules hide
 		reply: {
 			roles: ["author"]

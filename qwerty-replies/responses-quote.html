@@ -1,0 +1,35 @@
+<!-- responses-quote: one quote of an item that its author approved, and for the author a Detach button; called as (array $builder $quoteAuthorization) -->
+{{- $builder := index . 0 -}}
+{{- $quote := index . 1 -}}
+
+<!-- RULE: the quote post comes from another server, so it is loaded through .ActivityStream and its address goes only into an href (see AGENTS.md) -->
+{{- $post := $builder.ActivityStream $quote.QuoteURI -}}
+{{- $actorID := $post.AttributedTo.ID -}}
+{{- if eq "" $actorID -}}{{- $actorID = $post.ActorID -}}{{- end -}}
+{{- $actor := $post -}}
+{{- if ne "" $actorID -}}{{- $actor = $builder.ActivityStream $actorID -}}{{- end -}}
+
+<div class="qwerty-quote flex-row flex-align-start margin-bottom-sm">
+	{{- if or (eq "" $actorID) $actor.Icon.IsNil -}}
+		<div class="circle width-24"></div>
+	{{- else -}}
+		<img src="{{$actor.Icon.Href}}" alt="" class="circle width-24" loading="lazy">
+	{{- end -}}
+	<div class="flex-grow">
+		<a href="{{$quote.QuoteURI}}" target="_blank" rel="noopener noreferrer nofollow" class="text-nocolor">
+			<span class="bold">{{if and (ne "" $actorID) (ne "" $actor.Name)}}{{$actor.Name}}{{else}}{{$quote.QuoterActorID}}{{end}}</span>
+			&middot;
+			<span class="text-gray">{{$post.Published | shortDate}}</span>
+		</a>
+		{{- with $post.Content -}}
+			<div class="text-sm">{{. | htmlMinimal}}</div>
+		{{- end -}}
+	</div>
+	<!-- Detach takes this post out of the quote; the quote stays on its own server, which is told to show it without this post -->
+	{{- if $builder.IsAuthor -}}
+		<form hx-post="/{{$builder.StreamID}}/detach-quote" hx-confirm="Take your post out of this quote? The quote stays, without your post." hx-push-url="false">
+			<input type="hidden" name="quoteAuthorizationId" value="{{$quote.QuoteAuthorizationID.Hex}}">
+			<button type="submit" class="text-sm" aria-label="Detach my post from this quote" data-tooltip="Detach my post">{{icon "cancel"}}<span class="mobile-hide"> Detach</span></button>
+		</form>
+	{{- end -}}
+</div>

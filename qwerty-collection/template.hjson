@@ -22,6 +22,9 @@
 			replyPolicy: {type:"string", enum:["", "everyone", "nobody"]}
 			// Emissary's virtual toggle over replyPolicy (TRUE is "everyone"), for Edit Artifact forms
 			allowReplies: {type:"boolean"}
+			// Who may quote the items: "" (the owner's default), "everyone", "followers", or "nobody" (FEP-044f).
+			// Items inherit it as their default through shareWithChildren, and an item's own choice overrides it.
+			quotePolicy: {type:"string", enum:["", "everyone", "followers", "nobody"]}
 			// Who may find the items in search (FEP-268d): "" inherits the profile's setting; items inherit it with their sharing
 			searchScope: {type:"string", enum:["", "public", "followers", "none"]}
 			// A Map's default center: Los Angeles at creation, then set in Edit Map
@@ -251,7 +254,7 @@
 				{do:"require", condition:"{{eq (.Data `layout`) `podcast`}}"}
 				{
 					do: "edit"
-					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete"]
+					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete", "private:{{not .IsPublic}}", "owner-everyone:{{eq .OwnerQuotePolicy `everyone`}}", "owner-followers:{{eq .OwnerQuotePolicy `followers`}}", "owner-nobody:{{eq .OwnerQuotePolicy `nobody`}}"]
 					form: {
 						type: layout-tabs
 						children: [
@@ -261,7 +264,14 @@
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
 									{type:"select", path:"data.sortDirection", label:"Sort", options:{provider:"qwerty-collection.sortDirections", required:true}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow Replies to all Episodes in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to episodes in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"My default is the one set in Publish. New and existing episodes follow this unless one chooses its own.", options:{"hide-if-option":"private", enum:[{value:"", label:"My default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+										{type:"html", options:{"show-if-option":"owner-everyone", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Anyone.</div>"}
+										{type:"html", options:{"show-if-option":"owner-followers", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Followers only.</div>"}
+										{type:"html", options:{"show-if-option":"owner-nobody", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Just me.</div>"}
+										{type:"html", options:{"show-if-option":"private"}, description:"<div class='text-sm text-gray'>A private artifact can't be quoted.</div>"}
+									]}
 									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
@@ -288,7 +298,7 @@
 				{do:"require", condition:"{{eq (.Data `layout`) `gallery`}}"}
 				{
 					do: "edit"
-					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete"]
+					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete", "private:{{not .IsPublic}}", "owner-everyone:{{eq .OwnerQuotePolicy `everyone`}}", "owner-followers:{{eq .OwnerQuotePolicy `followers`}}", "owner-nobody:{{eq .OwnerQuotePolicy `nobody`}}"]
 					form: {
 						type: layout-tabs
 						children: [
@@ -298,7 +308,14 @@
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
 									{type:"select", path:"data.sortType", label:"Sort", description:"Custom lets you drag photos into any order.", options:{provider:"qwerty-collection.sortTypes", required:true}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all photos in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to photos in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"My default is the one set in Publish. New and existing photos follow this unless one chooses its own.", options:{"hide-if-option":"private", enum:[{value:"", label:"My default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+										{type:"html", options:{"show-if-option":"owner-everyone", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Anyone.</div>"}
+										{type:"html", options:{"show-if-option":"owner-followers", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Followers only.</div>"}
+										{type:"html", options:{"show-if-option":"owner-nobody", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Just me.</div>"}
+										{type:"html", options:{"show-if-option":"private"}, description:"<div class='text-sm text-gray'>A private artifact can't be quoted.</div>"}
+									]}
 									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
@@ -333,7 +350,7 @@
 				{do:"require", condition:"{{eq (.Data `layout`) `map`}}"}
 				{
 					do: "edit"
-					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete"]
+					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete", "private:{{not .IsPublic}}", "owner-everyone:{{eq .OwnerQuotePolicy `everyone`}}", "owner-followers:{{eq .OwnerQuotePolicy `followers`}}", "owner-nobody:{{eq .OwnerQuotePolicy `nobody`}}"]
 					form: {
 						type: layout-tabs
 						children: [
@@ -342,7 +359,14 @@
 								label: General
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow Replies to all Places in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to places in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"My default is the one set in Publish. New and existing places follow this unless one chooses its own.", options:{"hide-if-option":"private", enum:[{value:"", label:"My default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+										{type:"html", options:{"show-if-option":"owner-everyone", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Anyone.</div>"}
+										{type:"html", options:{"show-if-option":"owner-followers", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Followers only.</div>"}
+										{type:"html", options:{"show-if-option":"owner-nobody", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Just me.</div>"}
+										{type:"html", options:{"show-if-option":"private"}, description:"<div class='text-sm text-gray'>A private artifact can't be quoted.</div>"}
+									]}
 									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
@@ -386,7 +410,7 @@
 				{do:"require", condition:"{{eq (.Data `layout`) `calendar`}}"}
 				{
 					do: "edit"
-					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete"]
+					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete", "private:{{not .IsPublic}}", "owner-everyone:{{eq .OwnerQuotePolicy `everyone`}}", "owner-followers:{{eq .OwnerQuotePolicy `followers`}}", "owner-nobody:{{eq .OwnerQuotePolicy `nobody`}}"]
 					form: {
 						type: layout-tabs
 						children: [
@@ -395,7 +419,14 @@
 								label: General
 								children: [
 									{type:"text", path:"label", label:"Name", options:{required:true, autocomplete:"off"}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all events in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to events in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"My default is the one set in Publish. New and existing events follow this unless one chooses its own.", options:{"hide-if-option":"private", enum:[{value:"", label:"My default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+										{type:"html", options:{"show-if-option":"owner-everyone", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Anyone.</div>"}
+										{type:"html", options:{"show-if-option":"owner-followers", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Followers only.</div>"}
+										{type:"html", options:{"show-if-option":"owner-nobody", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Just me.</div>"}
+										{type:"html", options:{"show-if-option":"private"}, description:"<div class='text-sm text-gray'>A private artifact can't be quoted.</div>"}
+									]}
 									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
@@ -437,7 +468,7 @@
 				{do:"require", condition:"{{eq (.Data `layout`) `timeline`}}"}
 				{
 					do: "edit"
-					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete"]
+					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete", "private:{{not .IsPublic}}", "owner-everyone:{{eq .OwnerQuotePolicy `everyone`}}", "owner-followers:{{eq .OwnerQuotePolicy `followers`}}", "owner-nobody:{{eq .OwnerQuotePolicy `nobody`}}"]
 					form: {
 						type: layout-tabs
 						children: [
@@ -446,7 +477,14 @@
 								label: General
 								children: [
 									{type:"text", path:"label", label:"Name", description:"Shown as this artifact's tab on your profile. (PUBLIC)", options:{required:true, autocomplete:"off"}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all events in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to events in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"My default is the one set in Publish. New and existing events follow this unless one chooses its own.", options:{"hide-if-option":"private", enum:[{value:"", label:"My default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+										{type:"html", options:{"show-if-option":"owner-everyone", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Anyone.</div>"}
+										{type:"html", options:{"show-if-option":"owner-followers", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Followers only.</div>"}
+										{type:"html", options:{"show-if-option":"owner-nobody", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Just me.</div>"}
+										{type:"html", options:{"show-if-option":"private"}, description:"<div class='text-sm text-gray'>A private artifact can't be quoted.</div>"}
+									]}
 									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
@@ -481,7 +519,7 @@
 				{do:"require", condition:"{{not (in (.Data `layout`) `notes` `about` `podcast` `gallery` `map` `calendar` `timeline`)}}"}
 				{
 					do: "edit"
-					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete"]
+					options: ["delete:/{{.StreamID}}/delete", "delete-label:Delete", "private:{{not .IsPublic}}", "owner-everyone:{{eq .OwnerQuotePolicy `everyone`}}", "owner-followers:{{eq .OwnerQuotePolicy `followers`}}", "owner-nobody:{{eq .OwnerQuotePolicy `nobody`}}"]
 					form: {
 						type: layout-tabs
 						children: [
@@ -491,7 +529,14 @@
 								children: [
 									{type:"text", path:"label", label:"Name", description:"Shown as this artifact's tab on your profile. (PUBLIC)", options:{required:true, autocomplete:"off"}}
 									{type:"select", path:"data.sortType", label:"Sort", description:"Custom lets you drag articles into any order.", options:{provider:"qwerty-collection.sortTypes", required:true}}
-									{type:"toggle", path:"allowReplies", options:{text:"Allow replies to all articles in this artifact"}}
+									{type:"layout-group", label:"Interactions", children:[
+										{type:"toggle", path:"allowReplies", options:{text:"Anyone can reply to articles in this artifact"}}
+										{type:"select", path:"quotePolicy", label:"Who can quote", description:"My default is the one set in Publish. New and existing articles follow this unless one chooses its own.", options:{"hide-if-option":"private", enum:[{value:"", label:"My default"}, {value:"everyone", label:"Anyone"}, {value:"followers", label:"Followers only"}, {value:"nobody", label:"Just me"}]}}
+										{type:"html", options:{"show-if-option":"owner-everyone", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Anyone.</div>"}
+										{type:"html", options:{"show-if-option":"owner-followers", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Followers only.</div>"}
+										{type:"html", options:{"show-if-option":"owner-nobody", "hide-if-option":"private"}, description:"<div class='text-sm text-gray'>My default is currently Just me.</div>"}
+										{type:"html", options:{"show-if-option":"private"}, description:"<div class='text-sm text-gray'>A private artifact can't be quoted.</div>"}
+									]}
 									{type:"select", path:"searchScope", label:"Who can find these in search", description:"A request to search services here and on other servers. Not every service honors it, and it is never wider than your profile's own search setting or this artifact's sharing.", options:{provider:"qwerty-collection.searchScopes"}}
 								]
 							}
