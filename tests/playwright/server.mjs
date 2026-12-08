@@ -2,7 +2,9 @@
 // concatenated from source on every request, and fixture pages that copy the rendered markup.
 // Where a spec checks one piece of markup, the fixture takes it from the template file itself (see README.md).
 import { createServer } from "node:http"
-import { readFileSync, readdirSync, existsSync } from "node:fs"
+import { readFileSync, readdirSync, existsSync, mkdtempSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { tmpdir } from "node:os"
 import { join, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { deflateSync } from "node:zlib"
@@ -532,6 +534,53 @@ function arrow(file, neighbor) {
 	return icons(chosen.replace(/\{\{-? ?(if|end)[^}]*\}\}/g, "")).trim()
 }
 
+// renderResponses draws a responses.html (the event's or the entry's) with its real partials, through render/main.go,
+// which stands in for Emissary's builder only.  The program is built on first use, so a run that never reaches a
+// response bar does not need Go.
+let renderer = null
+
+function renderResponses(file, state) {
+	renderer ??= (() => {
+		const binary = join(mkdtempSync(join(tmpdir(), "qwerty-render-")), "render")
+		execFileSync("go", ["build", "-o", binary, "."], { cwd: join(here, "render"), stdio: "inherit" })
+		return binary
+	})()
+	return execFileSync(renderer, [qwerty], { input: JSON.stringify({ template: file, ...state }), encoding: "utf8" })
+}
+
+// The summary line Emissary's InteractionSummary writes for a post anyone can reply to and quote
+const openSummary = "Anyone can reply · Anyone can quote"
+
+// The quote posts of the Quotes spec: a public one that loads, one that is not public, and a public one whose post
+// did not load.  Emissary's QuoteCount counts all three, and its .Quotes shows a visitor only the public ones.
+const quoteDocuments = {
+	"https://quotes.example/posts/1": { Name: "", Content: "A quote worth reading", Published: "2026-03-04T10:00:00Z", ActorID: "https://quotes.example/@quinn" },
+	"https://quotes.example/@quinn": { Name: "Quinn Quoter" },
+}
+const quoteRows = () => [
+	{ QuoteURI: "https://quotes.example/posts/1", QuoterActorID: "https://quotes.example/@quinn", QuoteAuthorizationID: "6ad9000000000000000000b1", QuoteIsPublic: true },
+	{ QuoteURI: "https://quotes.example/posts/2", QuoterActorID: "https://quotes.example/@pat", QuoteAuthorizationID: "6ad9000000000000000000b2", QuoteIsPublic: false },
+	{ QuoteURI: "https://quotes.example/posts/3", QuoterActorID: "https://quotes.example/@lee", QuoteAuthorizationID: "6ad9000000000000000000b3", QuoteIsPublic: true },
+]
+
+// The posts the Quotes spec opens, keyed by id: who is looking, and the quotes that have not been detached
+const quotePosts = new Map()
+
+function quotesState(id, tab) {
+	const post = quotePosts.get(id)
+	return {
+		streamId: id,
+		permalink: `https://example.social/${id}`,
+		tab,
+		isAuthor: post.viewer == "author",
+		acceptsReplies: true,
+		summary: "Anyone can reply · Followers can quote",
+		quoteCount: post.quotes.length,
+		quotes: post.quotes,
+		documents: quoteDocuments,
+	}
+}
+
 // heading is a title's opening tag, exactly as a modal.html writes it
 function heading(file, tag) {
 	const match = stripComments(read(join(qwerty, file))).match(new RegExp(`<${tag}[^>]*>`))
@@ -577,6 +626,7 @@ function entryModal(index) {
 		.replaceAll("${ID}", entry.id)
 		.replaceAll("${TITLE}", entry.title)
 		.replaceAll("${DATE}", entry.date)
+		.replaceAll("${RESPONSES}", renderResponses("qwerty-timeline-entry/responses.html", { streamId: entry.id, permalink: `https://example.social/${entry.id}`, summary: openSummary }))
 		.replaceAll("${NEIGHBORS}", `<div role="navigation" class="qwerty-entry-neighbors" aria-label="Timeline">${links}</div><script src="/.themes/qwerty-theme/carousel" defer></script>`)
 }
 
@@ -586,6 +636,7 @@ function eventModal() {
 		.replaceAll("${ID}", calendarEvent.id)
 		.replaceAll("${TITLE}", calendarEvent.title)
 		.replaceAll("${DATE}", calendarEvent.date)
+		.replaceAll("${RESPONSES}", renderResponses("qwerty-event/responses.html", { streamId: calendarEvent.id, permalink: `https://example.social/${calendarEvent.id}`, acceptsReplies: true, summary: openSummary }))
 }
 
 // modalFor renders the modal of the episode, entry, or event with this id, or "" when there is none
@@ -1191,6 +1242,41 @@ createServer(async (request, response) => {
 	if (modalBody != "") {
 		response.writeHead(200, { "Content-Type": "text/html", "HX-Retarget": "aside", "HX-Reswap": "innerHTML", "HX-Push-Url": "false" })
 		return response.end(modalBody)
+	}
+
+	// The Quotes spec's post, as its author or as a visitor (?viewer=), drawn by the real response templates
+	if (path == "/quotes" && request.method == "GET") {
+		const id = url.searchParams.get("id")
+		if (!/^[0-9a-f]{24}$/.test(id || "")) {
+			response.writeHead(400)
+			return response.end("id must be 24 hex digits")
+		}
+		quotePosts.set(id, { viewer: url.searchParams.get("viewer") == "author" ? "author" : "visitor", quotes: quoteRows() })
+		return htmlResponse(response, page(`<main>${renderResponses("qwerty-event/responses.html", quotesState(id, ""))}</main><aside></aside>`))
+	}
+
+	// One of that post's tabs, redrawn in place; and its Interactions sheet, which as-modal sends to the <aside>
+	const quotePost = path.match(/^\/([0-9a-f]{24})\/(responses|interactions|detach-quote)$/)
+	if (quotePost && quotePosts.has(quotePost[1])) {
+		const [, id, action] = quotePost
+		if (action == "responses") {
+			return htmlResponse(response, renderResponses("qwerty-event/responses.html", quotesState(id, url.searchParams.get("tab") || "")))
+		}
+		if (action == "interactions") {
+			return htmlResponse(response, `<div id="interactions-sheet">Interactions</div>`, modalHeaders)
+		}
+
+		// Detach revokes the posted quote, but only for the post's author, and draws the Quotes tab again with a 303
+		const post = quotePosts.get(id)
+		if (request.method != "POST" || post.viewer != "author") {
+			request.resume()
+			response.writeHead(403)
+			return response.end("forbidden")
+		}
+		const posted = (await formData(request)).get("quoteAuthorizationId")
+		post.quotes = post.quotes.filter((quote) => quote.QuoteAuthorizationID != posted)
+		response.writeHead(303, { "Location": `/${id}/responses?tab=quotes` })
+		return response.end()
 	}
 
 	// Saving an episode answers as its edit action does: a 303 to its modal, with no closeModal event
