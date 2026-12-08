@@ -58,6 +58,47 @@ test.describe("Conversation thread", () => {
 		expect(contrast(otherColor, otherBackground)).toBeGreaterThanOrEqual(4.5)
 	})
 
+	// Every project in playwright.config.mjs runs this file, so these hold in light and dark, in both engines
+	test("keeps muted text, the spoiler label, the unread dot and the focus ring readable on the page background", async ({ page }) => {
+		// The dot first: opening Bob's thread reads it
+		await open(page)
+		const pane = await rgba(page.locator(".conversations"))
+		expect(pane[3]).toBe(1)
+		const dot = await rgba(page.locator(".conv-unread").first())
+		expect(contrast(dot, pane)).toBeGreaterThanOrEqual(3)
+
+		await open(page, "c_bob")
+
+		// Text: AA
+		const meta = await rgba(page.locator(".msg-meta").first(), "color")
+		expect(contrast(meta, pane)).toBeGreaterThanOrEqual(4.5)
+		const snippet = await rgba(page.locator(".conv-item-snippet").first(), "color")
+		expect(contrast(snippet, pane)).toBeGreaterThanOrEqual(4.5)
+		const spoiler = bubble(page, "r_b5").locator(".msg-spoiler summary")
+		const spoilerBubble = await rgba(bubble(page, "r_b5").locator(".msg-bubble"))
+		expect(contrast(await rgba(spoiler, "color"), spoilerBubble)).toBeGreaterThanOrEqual(4.5)
+
+		// The focus ring is 3:1 against the page
+		await page.locator(".conv-item").first().focus()
+		await page.keyboard.press("Shift+Tab")
+		await page.keyboard.press("Tab")
+		const ring = await page.locator(".conv-item").first().evaluate((element) => {
+			const style = getComputedStyle(element)
+			return { color: style.outlineColor, width: style.outlineWidth, style: style.outlineStyle }
+		})
+		expect(ring.style).toBe("solid")
+		expect(parseFloat(ring.width)).toBeGreaterThanOrEqual(2)
+		const ringColor = await page.locator(".conv-item").first().evaluate((element) => {
+			const canvas = document.createElement("canvas")
+			canvas.width = canvas.height = 1
+			const context = canvas.getContext("2d")
+			context.fillStyle = getComputedStyle(element).outlineColor
+			context.fillRect(0, 0, 1, 1)
+			return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3))
+		})
+		expect(contrast(ringColor, pane)).toBeGreaterThanOrEqual(3)
+	})
+
 	test("groups a run by sender, with a tail and a picture only on its last bubble", async ({ page }) => {
 		await open(page, "c_bob")
 
