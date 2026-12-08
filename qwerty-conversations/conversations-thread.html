@@ -33,9 +33,13 @@
 	{{- template "conversations-cursor" (array $thread "") -}}
 
 	<form class="conv-reply" hx-post="/@me/conversations/send?thread={{$thread.ID}}" hx-target="#messages" hx-swap="beforeend" hx-push-url="false" hx-disabled-elt="find button"
-		script="on htmx:afterRequest
-					if event.detail.successful and not event.detail.xhr.getResponseHeader('HX-Retarget') then
-						call me.reset()
+		script="on htmx:beforeRequest
+					add [@readonly=''] to (first <textarea/> in me)
+				end
+				on htmx:afterRequest
+					remove @readonly from (first <textarea/> in me)
+					if event.detail.successful and not event.detail.xhr.getResponseHeader('HX-Retarget') and event.detail.xhr.responseURL contains '/conversations/send' then
+						set (first <textarea/> in me).value to ''
 						set #messages's scrollTop to #messages's scrollHeight
 					end
 				end

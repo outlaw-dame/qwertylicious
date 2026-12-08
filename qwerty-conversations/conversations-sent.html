@@ -1,13 +1,11 @@
 {{- /*
-	What the reply box swaps in after a send: the new message, appended, and the message before it drawn again out of
-	band, because it is no longer the last of its run and so loses its tail.  ?thread= names the thread.  The live
-	refresh's cursor moves on too, so it does not draw the new message a second time.
+	What the reply box swaps in after a send: the new message, appended.  Nothing already on the page is drawn again,
+	because that would throw away an edit that is open and make a screen reader read the message a second time.  When
+	the new message joins the run before it, the page takes the tail off that message itself (see index.html).
+	?thread= names the thread.  The live refresh's cursor moves on too, so it does not draw the new message a second time.
 */ -}}
 {{- $thread := .Thread (.QueryParam "thread") -}}
 {{- $count := len $thread.Messages -}}
-{{- if gt $count 1 -}}
-	{{- template "conversations-message" (array $thread (subtract $count 2) "oob") -}}
-{{- end -}}
 {{- if gt $count 0 -}}
 	{{- template "conversations-message" (array $thread (subtract $count 1) "") -}}
 {{- end -}}

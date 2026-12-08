@@ -3,8 +3,7 @@
 	the sender's name sits above a run in a group, the picture beside its last bubble, and only that bubble gets a tail.
 
 	Takes (array $thread $i $mode) where $thread is a ConversationView and $i the message's position in it.  $mode is
-	"" for the bubble with its day heading, "bubble" for the bubble alone (what an edit or a vote swaps in), and "oob"
-	for the bubble as an out-of-band replacement (the message before a new one, which loses its tail).  The only
+	"" for the bubble with its day heading, and "bubble" for the bubble alone (what an edit or a vote swaps in).  The only
 	trusted HTML here is a message's HTML, which the service has already sanitized.
 */ -}}
 {{- $thread := index . 0 -}}
@@ -34,7 +33,7 @@
 	<li class="msg-day"><time datetime="{{isoDate $m.Created}}">{{longDate $m.Created}}</time></li>
 {{- end -}}
 
-<li id="msg-{{$m.Token}}" class="msg {{if $m.Mine}}msg-mine{{else}}msg-theirs{{end}}{{if $first}} msg-first{{end}}{{if $last}} msg-last{{end}}"{{if eq $mode "oob"}} hx-swap-oob="true"{{end}}>
+<li id="msg-{{$m.Token}}" class="msg {{if $m.Mine}}msg-mine{{else}}msg-theirs{{end}}{{if $first}} msg-first{{end}}{{if $last}} msg-last{{end}}">
 
 	{{- if and $first (not $m.Mine) $thread.IsGroup -}}
 		<div class="msg-sender text-sm">{{$m.Author.Label}}</div>

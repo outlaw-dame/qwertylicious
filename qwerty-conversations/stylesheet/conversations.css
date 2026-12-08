@@ -19,10 +19,18 @@
 	grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
 	width: 100%;
 	max-width: 1100px;
+	/* Browsers without dvh keep the first line.  index.html sets --conv-viewport-height while a phone's keyboard is up. */
+	height: 100vh;
 	height: 100dvh;
 	margin: 0 auto;
 	background-color: var(--body-background);
 	color: var(--text-color);
+}
+
+/* The visible area starts below the top of the window when a phone scrolls it to keep the keyboard's field in view */
+.conversations[data-keyboard="true"] {
+	height: var(--conv-viewport-height);
+	translate: 0 var(--conv-viewport-top, 0px);
 }
 
 .conversations :focus-visible {

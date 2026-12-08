@@ -32,8 +32,9 @@
 			Keeps the page current without a reload.  The open thread asks every few seconds whether anything newer
 			arrived and appends it, and the list is drawn again less often.  A check waits while the tab is hidden
 			and runs at once when it is shown again, and after a failed request the wait doubles (up to five minutes)
-			until one succeeds.  A thread with an edit open is left alone, because drawing its last bubble again would
-			throw the edit away.  The reply box is never part of what is swapped, so a half-typed reply stays.
+			until one succeeds.  New messages are only appended, never drawn over what is there, so an open edit survives a
+			send or a refresh; the one case that draws the whole log again (the page is far behind) waits for an open edit
+			to close.  The reply box is never part of what is swapped, so a half-typed reply stays.
 		*/
 		(() => {
 			// A page swap that draws this view again starts a fresh refresh, so end the one before it
@@ -131,19 +132,120 @@
 
 			// A send and a refresh that cross can both bring the same message.  A refresh draws the thread in the
 			// server's order, so its copy wins; otherwise the copy already on the page does.
-			document.body.addEventListener("htmx:afterSwap", (event) => {
-				const items = [...document.querySelectorAll("#messages > .msg[id]")]
-				if (event.detail.pathInfo?.requestPath.startsWith("/@me/conversations/refresh")) {
+			function dedupe(log, byServerOrder) {
+				const items = [...log.querySelectorAll(":scope > .msg[id]")]
+				if (byServerOrder) {
 					items.reverse()
 				}
 				const seen = new Set()
 				for (const item of items) {
 					if (seen.has(item.id)) {
+						// The day heading it came with goes too, or the copy that stays would sit under a second one
+						if (item.previousElementSibling?.matches(".msg-day")) {
+							item.previousElementSibling.remove()
+						}
 						item.remove()
 					}
 					seen.add(item.id)
 				}
+			}
+
+			// Days only run forward, so a heading with the same text as the one before it is a repeat, which is what a
+			// message that crossed leaves behind when its copy is removed but the heading it came with is not.
+			function mergeDays(log) {
+				let day = null
+				for (const heading of log.querySelectorAll(":scope > .msg-day")) {
+					if (heading.textContent === day) {
+						heading.remove()
+					} else {
+						day = heading.textContent
+					}
+				}
+			}
+
+			// A new message that joins the run before it takes that message's tail, picture, and time.  The page does this
+			// to the message already there, because drawing it again from the server would throw away an open edit, fade
+			// it in a second time, and have a screen reader read it twice.  Only attributes and removals change, and the
+			// log announces additions.
+			function joinRuns(log) {
+				const items = [...log.children]
+				items.forEach((item, index) => {
+					const before = items[index - 1]
+					if (!item.matches(".msg:not(.msg-first)") || !before?.matches(".msg.msg-last")) {
+						return
+					}
+					before.classList.remove("msg-last")
+					before.querySelector(":scope > .conv-avatar")?.remove()
+					const meta = before.querySelector(":scope > .msg-meta")
+					if (meta && !meta.querySelector(".msg-edited")) {
+						meta.remove()
+					}
+				})
+			}
+
+			// Saving an edit swaps the whole bubble, and the form that had focus goes with it.  Put focus back on the
+			// bubble's Edit button, unless the save was refused (the editor is still open) or focus is somewhere else.
+			function refocusEdit(path) {
+				const token = new URL(path, location.href).searchParams.get("message")
+				const bubble = token && document.getElementById("msg-" + token)
+				if (bubble && !bubble.querySelector(".msg-edit[open]") && (!document.activeElement || document.activeElement === document.body)) {
+					bubble.querySelector(".msg-edit-toggle")?.focus()
+				}
+			}
+
+			document.body.addEventListener("htmx:afterSwap", (event) => {
+				const path = event.detail.pathInfo?.requestPath ?? ""
+				const log = document.getElementById("messages")
+				if (log) {
+					dedupe(log, path.startsWith("/@me/conversations/refresh"))
+					mergeDays(log)
+					joinRuns(log)
+				}
+				if (path.startsWith("/@me/conversations/edit")) {
+					refocusEdit(path)
+				}
 			}, { signal: stop.signal })
+
+			// A signed-out session answers a request with a redirect to the sign-in page, which the browser follows and
+			// htmx would draw into the log or the list as if it were ours.  Draw nothing, stop asking, and say so.
+			document.body.addEventListener("htmx:beforeSwap", (event) => {
+				const { xhr, pathInfo } = event.detail
+				const asked = pathInfo?.requestPath
+				if (!xhr?.responseURL || !asked?.startsWith("/@me/conversations")) {
+					return
+				}
+				if (new URL(xhr.responseURL, location.href).pathname === new URL(asked, location.href).pathname) {
+					return
+				}
+				event.detail.shouldSwap = false
+				stop.abort()
+				const alert = document.getElementById("htmx-response-message")
+				if (alert) {
+					alert.textContent = "You have been signed out. Reload the page to sign in again."
+				}
+			}, { signal: stop.signal })
+
+			// The visible part of the page is shorter than the window while the on-screen keyboard is up on iOS, which
+			// leaves the window's height (100dvh included) unchanged, so the reply box would sit under the keyboard.
+			// Follow visualViewport instead while it is clearly shorter, and leave a pinch zoom alone.
+			const screen = window.visualViewport
+			if (screen) {
+				const fit = () => {
+					const covered = window.innerHeight - screen.height
+					if (covered > 80 && screen.scale <= 1.01) {
+						root.style.setProperty("--conv-viewport-height", screen.height + "px")
+						root.style.setProperty("--conv-viewport-top", screen.offsetTop + "px")
+						root.dataset.keyboard = "true"
+					} else {
+						root.style.removeProperty("--conv-viewport-height")
+						root.style.removeProperty("--conv-viewport-top")
+						delete root.dataset.keyboard
+					}
+				}
+				screen.addEventListener("resize", fit, { signal: stop.signal })
+				screen.addEventListener("scroll", fit, { signal: stop.signal })
+				fit()
+			}
 
 			every(5000, thread)
 			every(30000, list)

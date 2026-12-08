@@ -248,6 +248,19 @@ export function conversations({ page, render, formData }) {
 			return true
 		}
 
+		// While this is on, every step answers as a signed-out session does: a redirect to the sign-in page
+		if (path == "/conversations/expire" && request.method == "POST") {
+			stateFor(request).expired = String((await formData(request)).get("on")) == "true"
+			response.writeHead(204)
+			response.end()
+			return true
+		}
+
+		if (path == "/signin") {
+			html(response, page(`<main><h1>Sign in</h1><p>Your session ended</p></main><aside></aside>`))
+			return true
+		}
+
 		const step = path.match(/^\/@me\/conversations(?:\/(send|edit|vote|read|refresh|list))?$/)
 		if (!step) {
 			return false
@@ -255,6 +268,12 @@ export function conversations({ page, render, formData }) {
 
 		const state = stateFor(request)
 		const params = { thread: query.get("thread") ?? "", message: query.get("message") ?? "", cursor: query.get("cursor") ?? "", after: query.get("after") ?? "" }
+
+		if (step[1] && state.expired) {
+			response.writeHead(302, { Location: "/signin" })
+			response.end()
+			return true
+		}
 
 		if (!step[1]) {
 			html(response, page(`<main>${render(viewState(state, "index", params))}</main><aside></aside>`))

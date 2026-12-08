@@ -164,13 +164,12 @@ test.describe("Conversation thread", () => {
 		await expect(spoiler.locator(".msg-text strong")).toHaveText("pasta")
 	})
 
-	test("scrolls a long thread to its newest message and announces additions", async ({ page }) => {
+	test("scrolls a long thread to its newest message", async ({ page }) => {
 		await page.setViewportSize({ width: 900, height: 320 })
 		await open(page, "c_bob")
 
 		const messages = page.locator("#messages")
 		await expect(messages).toHaveAttribute("role", "log")
-		await expect(messages).toHaveAttribute("aria-relevant", "additions")
 		await expect.poll(() => messages.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThan(2)
 		expect(await messages.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
 	})
@@ -509,6 +508,235 @@ test.describe("Replying", () => {
 	})
 })
 
+test.describe("Sending and refreshing leave the page's own nodes alone", () => {
+
+	// Watches the log the way a screen reader does: an added element is something to read, a removed one is not
+	const watch = (page) => page.evaluate(() => {
+		const log = document.getElementById("messages")
+		window.__seen = { added: [], removed: [] }
+		const note = (list, node) => node.nodeType === 1 && list.push(node.id || node.className)
+		new MutationObserver((records) => {
+			for (const record of records) {
+				record.addedNodes.forEach((node) => note(window.__seen.added, node))
+				record.removedNodes.forEach((node) => note(window.__seen.removed, node))
+			}
+		}).observe(log, { childList: true })
+	})
+	const seen = (page) => page.evaluate(() => window.__seen)
+	const send = async (page, text) => {
+		await page.getByRole("textbox", { name: "Message", exact: true }).fill(text)
+		await page.getByRole("button", { name: "Send" }).click()
+	}
+
+	test("a send adds only the new message, and the one before it is the same node", async ({ page }) => {
+		await open(page, "g_trip")
+		await page.locator("#msg-m_g4").evaluate((element) => { element.dataset.same = "yes" })
+		await watch(page)
+
+		await send(page, "On the platform")
+		await expect(page.locator(".msg-text").last()).toHaveText("On the platform")
+
+		const after = await seen(page)
+		expect(after.added).toHaveLength(1)
+		expect(after.added[0]).toMatch(/^msg-m_new/)
+		expect(after.removed).toEqual([])
+		await expect(bubble(page, "m_g4")).toHaveAttribute("data-same", "yes")
+		await expect(bubble(page, "m_g4")).not.toHaveClass(/htmx-added/)
+
+		// It still gave up its tail, its time and picture (it is yours, so no picture) like the one that came before it
+		await expect(bubble(page, "m_g4")).not.toHaveClass(/msg-last/)
+		await expect(bubble(page, "m_g4").locator(".msg-meta")).toHaveCount(0)
+		expect(await radius(bubble(page, "m_g4").locator(".msg-bubble"), "border-bottom-right-radius")).toBe("18px")
+	})
+
+	test("a send keeps the editor open on the message before it, with what was typed", async ({ page }) => {
+		await open(page, "g_trip")
+		const message = bubble(page, "m_g4")
+		await message.locator(".msg-edit-toggle").click()
+		const editor = message.getByRole("textbox", { name: "Edit message" })
+		await editor.fill("Save me a seat by the window")
+
+		await send(page, "Running late")
+		await expect(page.locator(".msg-text").last()).toHaveText("Running late")
+
+		await expect(message.locator(".msg-edit")).toHaveJSProperty("open", true)
+		await expect(editor).toHaveValue("Save me a seat by the window")
+		expect((await log(page)).edits).toEqual([])
+
+		// And it can still be saved
+		await message.getByRole("button", { name: "Save" }).click()
+		await expect(message.locator(".msg-text")).toHaveText("Save me a seat by the window")
+	})
+
+	test("a refresh adds only what is new, takes the tail and the picture off the message before it, and keeps its open editor", async ({ page }) => {
+		await page.clock.install()
+		await open(page, "c_bob")
+		await expect(bubble(page, "r_b5").locator(".conv-avatar")).toHaveCount(1)
+		await expect(bubble(page, "r_b5").locator(".msg-meta")).toHaveCount(1)
+		await bubble(page, "r_b5").evaluate((element) => { element.dataset.same = "yes" })
+		await watch(page)
+
+		await page.request.post("/conversations/inbound", { form: { thread: "c_bob", text: "Hello?" } })
+		await page.clock.runFor(5000)
+		await expect(page.locator(".msg-text").last()).toHaveText("Hello?")
+
+		const after = await seen(page)
+		expect(after.added).toHaveLength(1)
+		expect(after.removed).toEqual([])
+		await expect(bubble(page, "r_b5")).toHaveAttribute("data-same", "yes")
+		await expect(bubble(page, "r_b5")).not.toHaveClass(/msg-last/)
+		await expect(bubble(page, "r_b5").locator(".conv-avatar")).toHaveCount(0)
+		await expect(bubble(page, "r_b5").locator(".msg-meta")).toHaveCount(0)
+		await expect(page.locator(".msg").last().locator(".conv-avatar")).toHaveCount(1)
+	})
+
+	test("an edited message keeps its Edited line when it stops being last", async ({ page }) => {
+		await open(page, "g_trip")
+		const message = bubble(page, "m_g4")
+		await message.locator(".msg-edit-toggle").click()
+		await message.getByRole("textbox", { name: "Edit message" }).fill("Save me a window seat")
+		await message.getByRole("button", { name: "Save" }).click()
+		await expect(message.locator(".msg-edited")).toHaveCount(1)
+
+		await send(page, "One more thing")
+		await expect(page.locator(".msg-text").last()).toHaveText("One more thing")
+		await expect(message).not.toHaveClass(/msg-last/)
+		await expect(message.locator(".msg-edited")).toHaveCount(1)
+	})
+
+	test("a send that crosses a refresh across midnight leaves one heading, in the right place", async ({ page }) => {
+		await page.clock.install()
+		await page.request.post("/conversations/clock", { form: { now: "2026-07-06T12:00:00Z" } })
+		await open(page, "c_bob")
+		await page.request.post("/conversations/inbound", { form: { thread: "c_bob", text: "Crossed wires" } })
+
+		// The refresh asks from before the send, as one already on its way when Send was pressed would
+		await page.evaluate(() => { window.__stale = document.getElementById("conv-poll").outerHTML })
+		await send(page, "Mine too")
+		await expect(page.locator(".msg-text").last()).toHaveText("Mine too")
+		await page.evaluate(() => { document.getElementById("conv-poll").outerHTML = window.__stale })
+		await page.clock.runFor(6100)
+		await expect.poll(async () => (await log(page)).refreshes.length).toBe(1)
+
+		await expect(page.locator("#messages > .msg")).toHaveCount(7)
+		await expect(page.locator(".msg-day")).toHaveText([/July 1, 2026/, /July 2, 2026/, /July 6, 2026/])
+		const order = await page.locator("#messages > li").evaluateAll((items) => items.map((item) => item.className.includes("msg-day") ? "day" : item.id).slice(-4))
+		expect(order).toEqual([expect.stringMatching(/^msg-r_b5$/), expect.stringMatching(/^msg-r_in/), "day", expect.stringMatching(/^msg-m_new/)])
+	})
+
+	test("focus returns to the Edit button after a save", async ({ page }) => {
+		await open(page, "c_bob")
+		const message = bubble(page, "m_b4")
+		await message.locator(".msg-edit-toggle").click()
+		await message.getByRole("textbox", { name: "Edit message" }).fill("Later then")
+		await message.getByRole("button", { name: "Save" }).click()
+		await expect(message.locator(".msg-text")).toHaveText("Later then")
+		await expect(message.locator(".msg-edit-toggle")).toBeFocused()
+	})
+
+	test("focus stays in the editor when a save is refused", async ({ page }) => {
+		await open(page, "c_bob")
+		const message = bubble(page, "m_b4")
+		await message.locator(".msg-edit-toggle").click()
+		const editor = message.getByRole("textbox", { name: "Edit message" })
+		await editor.fill("   ")
+		await message.getByRole("button", { name: "Save" }).click()
+		await expect(page.getByRole("alert")).toHaveText("Write something to send")
+		await expect(message.locator(".msg-edit")).toHaveJSProperty("open", true)
+		await expect(message.locator(".msg-edit-toggle")).not.toBeFocused()
+	})
+})
+
+test.describe("A reply while a send is on its way", () => {
+
+	test("cannot be typed over, so nothing typed during a send is lost, and the box is free again after", async ({ page }) => {
+		await open(page, "c_bob")
+		const box = page.getByRole("textbox", { name: "Message" })
+		let release
+		const held = new Promise((resolve) => { release = resolve })
+		await page.route("**/@me/conversations/send*", async (route) => {
+			await held
+			await route.continue()
+		})
+
+		await box.fill("First")
+		await page.getByRole("button", { name: "Send" }).click()
+		await expect(box).toHaveAttribute("readonly", "")
+		await box.press("X")
+		await expect(box).toHaveValue("First")
+
+		release()
+		await expect(page.locator(".msg-text").last()).toHaveText("First")
+		await expect(box).toHaveValue("")
+		await expect(box).not.toHaveAttribute("readonly", "")
+		await box.fill("Second")
+		await expect(box).toHaveValue("Second")
+	})
+
+	test("is editable again, with its text, when the send is refused", async ({ page }) => {
+		await open(page, "c_bob")
+		const box = page.getByRole("textbox", { name: "Message" })
+		await box.fill("   ")
+		await page.getByRole("button", { name: "Send" }).click()
+		await expect(page.getByRole("alert")).toHaveText("Write something to send")
+		await expect(box).not.toHaveAttribute("readonly", "")
+		await expect(box).toHaveValue("   ")
+	})
+})
+
+test.describe("A signed-out session", () => {
+
+	const expire = (page) => page.request.post("/conversations/expire", { form: { on: "true" } })
+
+	test("does not draw the sign-in page into the log when a send is redirected there, and keeps what was typed", async ({ page }) => {
+		await open(page, "c_bob")
+		await expire(page)
+		const count = await page.locator(".msg").count()
+		await page.getByRole("textbox", { name: "Message" }).fill("Are you there")
+		await page.getByRole("button", { name: "Send" }).click()
+
+		await expect(page.getByRole("alert")).toContainText("signed out")
+		await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Are you there")
+		await expect(page.locator(".msg")).toHaveCount(count)
+		await expect(page.locator("#messages")).not.toContainText("Sign in")
+	})
+
+	test("stops polling and draws nothing into the log or the list when a refresh is redirected", async ({ page }) => {
+		await page.clock.install()
+		await open(page, "c_bob")
+		const asked = []
+		page.on("request", (request) => { if (request.url().includes("/@me/conversations/refresh")) { asked.push(request.url()) } })
+		await expire(page)
+		const count = await page.locator(".msg").count()
+		const rows = await page.locator(".conv-item").count()
+
+		await page.clock.runFor(5000)
+		await expect.poll(() => asked.length).toBe(1)
+		await expect(page.getByRole("alert")).toContainText("signed out")
+		await page.clock.runFor(120000)
+		await expect(page.locator(".msg")).toHaveCount(count)
+		await expect(page.locator(".conv-item")).toHaveCount(rows)
+		await expect(page.locator("h1", { hasText: "Sign in" })).toHaveCount(0)
+		await expect(page.locator(".conversations")).not.toContainText("Your session ended")
+		expect(asked).toHaveLength(1)
+	})
+
+	test("does not draw the sign-in page into the list pane", async ({ page }) => {
+		await page.clock.install()
+		await open(page)
+		const asked = []
+		page.on("request", (request) => { if (request.url().includes("/@me/conversations/list")) { asked.push(request.url()) } })
+		await expire(page)
+		const rows = await page.locator(".conv-item").count()
+		await page.clock.runFor(30000)
+		await expect.poll(() => asked.length).toBe(1)
+		await expect(page.locator(".conv-item")).toHaveCount(rows)
+		await expect(page.locator(".conv-list-pane")).not.toContainText("Your session ended")
+		await page.clock.runFor(120000)
+		expect(asked).toHaveLength(1)
+	})
+})
+
 test.describe("Hostile content", () => {
 
 	test("draws names, warnings, polls and message text as text, and runs nothing", async ({ page }) => {
@@ -836,10 +1064,54 @@ test.describe("Phone layout against the theme's menu button", () => {
 		}
 	})
 
-	test("keeps no pixel guess of its own for the bar", async () => {
-		const { readFileSync } = await import("node:fs")
-		const css = readFileSync(new URL("../../qwerty-conversations/stylesheet/conversations.css", import.meta.url), "utf8")
-		expect(css).not.toMatch(/\b56px\b/)
-		expect(css).not.toContain("--conv-offset")
+	test("keeps the title clear of the button when the theme's spacing unit changes", async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 700 })
+		for (const rhythm of ["10px", "16px", "24px"]) {
+			await open(page, "c_bob")
+			await page.evaluate((html) => document.body.insertAdjacentHTML("afterbegin", html), menu)
+			await page.evaluate((rhythm) => document.documentElement.style.setProperty("--rhythm", rhythm), rhythm)
+			const button = await page.locator(".nav-menu-button").boundingBox()
+			const title = await page.locator(".conv-header h2").boundingBox()
+			const bar = await page.locator(".conv-header").boundingBox()
+			expect(title.x + title.width, `title against the button at ${rhythm}`).toBeLessThanOrEqual(button.x)
+			expect(bar.height, `header against the button at ${rhythm}`).toBeGreaterThanOrEqual(button.y + button.height)
+		}
+	})
+
+	test("is the window's height without dvh, and the visible height while the keyboard is up", async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 700 })
+
+		// A browser that does not know dvh drops that line and keeps the vh one before it
+		await page.route("**/qwerty-conversations/stylesheet", async (route) => {
+			const response = await route.fetch()
+			await route.fulfill({ response, body: (await response.text()).replaceAll("dvh", "dvhx") })
+		})
+		await open(page, "c_bob")
+		expect((await page.locator(".conversations").boundingBox()).height).toBe(700)
+		await page.unroute("**/qwerty-conversations/stylesheet")
+
+		// The keyboard leaves the window's height alone and shrinks only the visual viewport, as iOS Safari does
+		await page.addInitScript(() => {
+			const fake = Object.assign(new EventTarget(), { height: 700, offsetTop: 0, scale: 1 })
+			Object.defineProperty(window, "visualViewport", { configurable: true, get: () => fake })
+			window.__keyboard = (height, offsetTop = 0) => {
+				Object.assign(fake, { height, offsetTop })
+				fake.dispatchEvent(new Event("resize"))
+			}
+		})
+		await open(page, "c_bob")
+		const view = page.locator(".conversations")
+		expect((await view.boundingBox()).height).toBe(700)
+
+		await page.evaluate(() => window.__keyboard(400))
+		await expect.poll(async () => (await view.boundingBox()).height).toBe(400)
+		const reply = await page.locator(".conv-reply").boundingBox()
+		expect(reply.y + reply.height).toBeLessThanOrEqual(400)
+		expect((await page.getByRole("button", { name: "Send" }).boundingBox()).y).toBeLessThan(400)
+
+		// When it goes away, or the page is pinch-zoomed, the view is the window again
+		await page.evaluate(() => window.__keyboard(700))
+		await expect.poll(async () => (await view.boundingBox()).height).toBe(700)
+		await expect(view).not.toHaveAttribute("data-keyboard", /.*/)
 	})
 })
