@@ -539,7 +539,7 @@ function arrow(file, neighbor) {
 // which stands in for Emissary's builder only.  The program is built once, before the server starts listening, so the
 // first modal a spec opens never waits on `go build`.  Building it on the first request took longer than a spec's
 // 5 second expectation on a cold CI runner, and the first spec to open an event modal failed.
-const renderer = (() => {
+const renderer = process.env.QWERTY_RENDERER || (() => {
 	const binary = join(mkdtempSync(join(tmpdir(), "qwerty-render-")), "render")
 	execFileSync("go", ["build", "-o", binary, "."], { cwd: join(here, "render"), stdio: "inherit" })
 	return binary
