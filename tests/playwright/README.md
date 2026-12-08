@@ -4,7 +4,7 @@ Browser tests for qwertylicious's styles and scripts. Each spec runs four times:
 
 ## Running them
 
-The conversation view (`/@me/conversations`) is drawn the same way, from `render/conversations.go`, with `conversations.mjs` playing the builder and its steps.  The event and Timeline entry modals and `/quotes` draw `qwerty-event/responses.html` and `qwerty-timeline-entry/responses.html` through their real `qwerty-replies` partials, using `render/main.go`, which stands in for Emissary's builder only. The server builds it with `go build` the first time one is drawn, so those specs need Go (1.22 or newer) on the PATH.
+The conversation view (`/@me/conversations`) is drawn the same way, from `render/conversations.go`, with `conversations.mjs` playing the builder and its steps.  The event and Timeline entry modals and `/quotes` draw `qwerty-event/responses.html` and `qwerty-timeline-entry/responses.html` through their real `qwerty-replies` partials, using `render/main.go`, which stands in for Emissary's builder only. The server builds the helper with `go build` once when it starts, before it answers `/healthz`, so the first page is never slow. The server needs Go (1.22 or newer) on the PATH.
 
 ```sh
 cd tests/playwright

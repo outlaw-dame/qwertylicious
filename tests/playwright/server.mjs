@@ -536,16 +536,16 @@ function arrow(file, neighbor) {
 }
 
 // renderResponses draws a responses.html (the event's or the entry's) with its real partials, through render/main.go,
-// which stands in for Emissary's builder only.  The program is built on first use, so a run that never reaches a
-// response bar does not need Go.
-let renderer = null
+// which stands in for Emissary's builder only.  The program is built once, before the server starts listening, so the
+// first modal a spec opens never waits on `go build`.  Building it on the first request took longer than a spec's
+// 5 second expectation on a cold CI runner, and the first spec to open an event modal failed.
+const renderer = (() => {
+	const binary = join(mkdtempSync(join(tmpdir(), "qwerty-render-")), "render")
+	execFileSync("go", ["build", "-o", binary, "."], { cwd: join(here, "render"), stdio: "inherit" })
+	return binary
+})()
 
 function renderResponses(file, state) {
-	renderer ??= (() => {
-		const binary = join(mkdtempSync(join(tmpdir(), "qwerty-render-")), "render")
-		execFileSync("go", ["build", "-o", binary, "."], { cwd: join(here, "render"), stdio: "inherit" })
-		return binary
-	})()
 	return execFileSync(renderer, [qwerty], { input: JSON.stringify({ template: file, ...state }), encoding: "utf8" })
 }
 
