@@ -8,6 +8,7 @@ import { tmpdir } from "node:os"
 import { join, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { deflateSync } from "node:zlib"
+import { conversations } from "./conversations.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const qwerty = resolve(process.env.QWERTY_DIR || join(here, "../.."))
@@ -878,6 +879,7 @@ const routes = {
 		concat(join(templates, "theme-default/stylesheet")),
 		concat(join(qwerty, "qwerty-theme/stylesheet")),
 		concat(join(qwerty, "qwerty-outbox/stylesheet")),
+		concat(join(qwerty, "qwerty-conversations/stylesheet")),
 	].join("\n")],
 	"/js/htmx.js": () => ["text/javascript", read(join(templates, "theme-global/resources/htmx-1.9.12/htmx.min.js"))],
 	"/js/hyperscript.js": () => ["text/javascript", read(join(templates, "theme-global/resources/hyperscript-0.9.93/_hyperscript.min.js"))],
@@ -1198,6 +1200,8 @@ async function pollRoute(request, response, path) {
 	return false
 }
 
+const conversationsRoute = conversations({ page, render: (state) => renderResponses("", state), formData })
+
 createServer(async (request, response) => {
 	const url = new URL(request.url, "http://x")
 	const path = url.pathname
@@ -1209,6 +1213,11 @@ createServer(async (request, response) => {
 
 	// A Note's poll in the Notes tab
 	if (await pollRoute(request, response, path)) {
+		return
+	}
+
+	// The conversation view and its steps
+	if (await conversationsRoute(request, response, path, url.searchParams)) {
 		return
 	}
 

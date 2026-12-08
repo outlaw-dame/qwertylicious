@@ -1,0 +1,14 @@
+{{- /* One message's bubble, drawn again after an edit or a vote.  ?thread= and ?message= (the message's Token) name it. */ -}}
+{{- $thread := .Thread (.QueryParam "thread") -}}
+{{- $token := .QueryParam "message" -}}
+{{- $found := false -}}
+{{- range $i, $m := $thread.Messages -}}
+	{{- if eq $m.Token $token -}}
+		{{- $found = true -}}
+		{{- template "conversations-message" (array $thread $i "bubble") -}}
+	{{- end -}}
+{{- end -}}
+{{- if not $found -}}
+	{{- /* The message is gone (deleted since the page drew), so say so rather than swapping in nothing */ -}}
+	<li class="msg msg-theirs msg-first msg-last"><div class="msg-bubble">This message is no longer available.</div></li>
+{{- end -}}

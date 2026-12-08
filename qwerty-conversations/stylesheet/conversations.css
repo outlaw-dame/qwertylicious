@@ -1,0 +1,466 @@
+/******************************************
+ * CONVERSATIONS
+ *
+ * A list of conversations beside one open thread (two panes on wide screens, one at a time on phones),
+ * drawn from the theme's tokens so dark mode follows without a rule of its own.  Messages: your own on
+ * the right in the accent color, everyone else's on the left in a gray bubble.
+ ******************************************/
+
+.conversations {
+	/* The accent bubble: white on blue60 is 5.3:1, which the lighter --blue50 (3.3:1) is not */
+	--conv-own-background: var(--blue60);
+	--conv-own-color: var(--white);
+	--conv-their-background: var(--gray10);
+	--conv-their-color: var(--gray100);
+	--conv-radius: 18px;
+	--conv-tail-radius: 4px;
+
+	display: grid;
+	grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+	width: 100%;
+	max-width: 1100px;
+	/* Browsers without dvh keep the first line.  index.html sets --conv-viewport-height while a phone's keyboard is up. */
+	height: 100vh;
+	height: 100dvh;
+	margin: 0 auto;
+	background-color: var(--body-background);
+	color: var(--text-color);
+}
+
+/* The visible area starts below the top of the window when a phone scrolls it to keep the keyboard's field in view */
+.conversations[data-keyboard="true"] {
+	height: var(--conv-viewport-height);
+	translate: 0 var(--conv-viewport-top, 0px);
+}
+
+.conversations :focus-visible {
+	outline: 2px solid var(--focus-color);
+	outline-offset: 2px;
+}
+
+/* Panes */
+
+.conv-list-pane {
+	min-height: 0;
+	overflow-y: auto;
+	border-right: 1px solid var(--page-border);
+	padding-left: env(safe-area-inset-left);
+}
+
+.conv-thread-pane {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+.conv-list-header,
+.conv-header {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	/* Tall enough to line up with the phone menu button, which is fixed over this row's top right (see the phone rules below) */
+	min-height: calc(var(--rhythm) * 7);
+	padding: 8px 16px;
+	border-bottom: 1px solid var(--page-border);
+}
+
+.conv-list-header h1,
+.conv-title {
+	margin: 0;
+	font-size: 1.125rem;
+	font-weight: 700;
+	color: var(--heading-color);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.conv-back {
+	display: none;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	min-height: 44px;
+	margin-left: -12px;
+	border-radius: 50%;
+	color: var(--link-color);
+	text-decoration: none;
+	font-size: 1.25rem;
+}
+
+.conv-placeholder {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 24px;
+	text-align: center;
+	color: var(--text-color-secondary);
+}
+
+.conv-placeholder-icon {
+	font-size: 2rem;
+	color: var(--text-color-tertiary);
+}
+
+.conv-empty {
+	padding: 24px 16px;
+	color: var(--text-color-secondary);
+}
+
+/* The list */
+
+.conv-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.conv-item {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 64px;
+	padding: 10px 16px;
+	color: var(--text-color);
+	text-decoration: none;
+	border-bottom: 1px solid var(--page-border);
+}
+
+.conv-item:hover,
+.conv-item[aria-current="page"] {
+	background-color: var(--gray10);
+}
+
+.conv-item-main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.conv-item-top {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.conv-item-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 600;
+	color: var(--heading-color);
+}
+
+.conv-item-time {
+	flex-shrink: 0;
+	color: var(--text-color-secondary);
+}
+
+.conv-item-snippet {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-color-secondary);
+}
+
+.conv-unread {
+	flex-shrink: 0;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background-color: var(--conv-own-background);
+}
+
+/* Avatars */
+
+.conv-avatar {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	overflow: hidden;
+	border-radius: 50%;
+	background-color: var(--gray20);
+	color: var(--gray70);
+}
+
+.conv-avatar img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+/* The thread */
+
+.msg-list {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-height: 0;
+	margin: 0;
+	padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
+	list-style: none;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.msg-day {
+	align-self: center;
+	margin: 14px 0 6px;
+	font-size: 0.75rem;
+	font-weight: 600;
+	color: var(--text-color-secondary);
+}
+
+.msg {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.msg-first {
+	margin-top: 8px;
+}
+
+.msg-mine {
+	align-items: flex-end;
+}
+
+.msg-theirs {
+	align-items: flex-start;
+	padding-left: 44px;
+}
+
+.msg-theirs > .conv-avatar {
+	position: absolute;
+	left: 0;
+	bottom: 0;
+}
+
+/* A little room under a bubble that has a time or an Edit button below it */
+.msg-last {
+	margin-bottom: 4px;
+}
+
+.msg-sender {
+	margin: 0 12px 2px;
+	color: var(--text-color-secondary);
+}
+
+.msg-bubble {
+	max-width: min(75%, 36rem);
+	padding: 8px 14px;
+	border-radius: var(--conv-radius);
+	overflow-wrap: anywhere;
+	line-height: 1.4;
+}
+
+.msg-mine .msg-bubble {
+	background-color: var(--conv-own-background);
+	color: var(--conv-own-color);
+}
+
+.msg-theirs .msg-bubble {
+	background-color: var(--conv-their-background);
+	color: var(--conv-their-color);
+}
+
+/* The tail: the corner nearest the sender squares off, on the last bubble of a run only */
+.msg-mine.msg-last .msg-bubble {
+	border-bottom-right-radius: var(--conv-tail-radius);
+}
+
+.msg-theirs.msg-last .msg-bubble {
+	border-bottom-left-radius: var(--conv-tail-radius);
+}
+
+.msg-mine .msg-bubble a {
+	color: inherit;
+	text-decoration: underline;
+}
+
+.msg-text > :first-child {
+	margin-top: 0;
+}
+
+.msg-text > :last-child {
+	margin-bottom: 0;
+}
+
+.msg-spoiler summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.msg-spoiler[open] summary {
+	margin-bottom: 6px;
+}
+
+.msg-meta {
+	margin: 2px 12px 0;
+	color: var(--text-color-secondary);
+}
+
+.msg-edited time {
+	cursor: help;
+}
+
+/* Edit */
+
+.msg-edit {
+	margin: 0 6px;
+	max-width: min(100%, 36rem);
+}
+
+.msg-edit-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 44px;
+	min-width: 44px;
+	padding: 0 8px;
+	cursor: pointer;
+	font-size: 0.8125rem;
+	color: var(--link-color);
+}
+
+.msg-mine .msg-edit {
+	align-self: flex-end;
+}
+
+.msg-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: min(100vw - 48px, 28rem);
+	padding: 12px;
+	border: 1px solid var(--page-border);
+	border-radius: var(--conv-radius);
+	background-color: var(--gray00);
+}
+
+.msg-editor textarea,
+.msg-editor input[type="text"] {
+	width: 100%;
+	font-size: 1rem;
+}
+
+.msg-editor-buttons {
+	display: flex;
+	gap: 8px;
+}
+
+.msg-editor-buttons button,
+.conv-send {
+	min-height: 44px;
+	min-width: 44px;
+}
+
+/* A poll in a bubble sits on a plain card, so its ballot and bars keep the contrast they have everywhere else */
+.msg-poll {
+	margin: 8px 0 2px;
+	padding: 10px 12px;
+	border-radius: 12px;
+	background-color: var(--gray00);
+	color: var(--text-color);
+	min-width: min(70vw, 16rem);
+}
+
+.msg-poll .poll-option {
+	min-height: 44px;
+}
+
+.msg-poll .poll-meta {
+	color: var(--text-color-secondary);
+}
+
+.msg-poll button {
+	min-height: 44px;
+}
+
+/* The reply box */
+
+.conv-reply {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	gap: 8px;
+	padding: 8px max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+	border-top: 1px solid var(--page-border);
+	background-color: var(--body-background);
+}
+
+.conv-reply textarea {
+	width: 100%;
+	min-height: 44px;
+	max-height: 9rem;
+	resize: none;
+	font-size: 1rem;
+}
+
+.conv-error {
+	grid-column: 1 / -1;
+	margin: 0;
+}
+
+.conv-error:empty {
+	display: none;
+}
+
+/* New messages ease in, unless the reader asked for less motion */
+@media (prefers-reduced-motion: no-preference) {
+	.msg.htmx-added {
+		opacity: 0;
+	}
+
+	.msg {
+		transition: opacity 150ms ease-out;
+	}
+}
+
+/* Phones: one pane at a time, the thread when one is open */
+@media screen and (width < 640px) {
+
+	.conversations {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.conversations[data-open="true"] .conv-list-pane,
+	.conversations[data-open="false"] .conv-thread-pane {
+		display: none;
+	}
+
+	.conv-list-pane {
+		border-right: none;
+	}
+
+	.conv-back {
+		display: inline-flex;
+	}
+}
+
+/* Where the theme swaps its sidebar for the menu button (theme-default/stylesheet/04-nav-menu.css uses the same width) */
+@media screen and (width < 640px) {
+
+	/*
+		The theme's menu button (theme-default's .nav-menu-button, shown below 640px) is fixed at the top right and
+		reserves no space, so the page starts at the very top and a header must keep its own text clear of the button.
+		The button sits --rhythm in from the corner and is 5.5 --rhythm wide, so the header leaves 7.5 --rhythm
+		(the button, its inset, and a gap) on the right.
+	*/
+	.conv-list-header,
+	.conv-header {
+		padding-right: max(16px, calc(var(--rhythm) * 7.5));
+	}
+}

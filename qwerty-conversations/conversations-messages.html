@@ -1,0 +1,10 @@
+{{- /*
+	A thread's messages, oldest first, as a live log: a message added to it is read out by a screen reader.  Takes
+	(array $thread $mode) where $thread is a ConversationView and $mode is "oob" to replace the log already on the page.
+*/ -}}
+{{- $thread := index . 0 -}}
+<ol id="messages" class="msg-list" role="log" aria-label="Messages" aria-relevant="additions" tabindex="0"{{if eq (index . 1) "oob"}} hx-swap-oob="true"{{end}} script="init set my scrollTop to my scrollHeight">
+	{{- range $i, $m := $thread.Messages -}}
+		{{- template "conversations-message" (array $thread $i "") -}}
+	{{- end -}}
+</ol>

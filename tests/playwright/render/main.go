@@ -56,6 +56,8 @@ type Document struct {
 
 // State is everything the stub builder answers
 type State struct {
+	// App is "conversations" for the conversation view (conversations.go), and empty for the replies partials
+	App              string              `json:"app"`
 	Template         string              `json:"template"`
 	StreamID         string              `json:"streamId"`
 	Permalink        string              `json:"permalink"`
@@ -68,6 +70,7 @@ type State struct {
 	OwnerQuotePolicy string              `json:"ownerQuotePolicy"`
 	Quotes           []Quote             `json:"quotes"`
 	Documents        map[string]Document `json:"documents"`
+	Conversations    ConversationsState  `json:"conversations"`
 }
 
 // Builder stands in for Emissary's build.Stream
@@ -125,8 +128,30 @@ func main() {
 		fail("reading the state: %v", err)
 	}
 
-	// The names Emissary gives a view: its file name without the extension
-	functions := template.FuncMap{
+	if state.App == "conversations" {
+		renderConversations(os.Args[1], state)
+		return
+	}
+
+	root := template.New("root").Funcs(baseFunctions())
+	files := []string{filepath.Join(os.Args[1], state.Template)}
+	for _, partial := range []string{"responses-tabs", "responses-list", "responses-quote", "responses-actor"} {
+		files = append(files, filepath.Join(os.Args[1], "qwerty-replies", partial+".html"))
+	}
+
+	parseFiles(root, files)
+
+	// A page of replies is a different spec's concern; the item here has none
+	root.New("replies-list").Parse("")
+
+	if err := root.ExecuteTemplate(os.Stdout, "responses", &Builder{state}); err != nil {
+		fail("drawing %s: %v", state.Template, err)
+	}
+}
+
+// baseFunctions are the stand-ins for Emissary's template functions that every template here may use
+func baseFunctions() template.FuncMap {
+	return template.FuncMap{
 		"icon": func(name string) template.HTML {
 			return template.HTML(`<i class="bi bi-` + html.EscapeString(name) + `"></i>`)
 		},
@@ -136,13 +161,11 @@ func main() {
 		// Emissary's htmlMinimal sanitizes; this stand-in escapes everything, which is stricter
 		"htmlMinimal": func(content string) template.HTML { return template.HTML(html.EscapeString(content)) },
 	}
+}
 
-	root := template.New("root").Funcs(functions)
-	files := []string{filepath.Join(os.Args[1], state.Template)}
-	for _, partial := range []string{"responses-tabs", "responses-list", "responses-quote", "responses-actor"} {
-		files = append(files, filepath.Join(os.Args[1], "qwerty-replies", partial+".html"))
-	}
-
+// parseFiles parses each file as the template named for its file name without the extension, which is the name
+// Emissary gives a view.  Comments are stripped first, as the minifier does before Go parses a view.
+func parseFiles(root *template.Template, files []string) {
 	for _, file := range files {
 		source, err := os.ReadFile(file)
 		if err != nil {
@@ -153,13 +176,6 @@ func main() {
 		if _, err := root.New(name).Parse(comments.ReplaceAllString(string(source), "")); err != nil {
 			fail("parsing %s: %v", file, err)
 		}
-	}
-
-	// A page of replies is a different spec's concern; the item here has none
-	root.New("replies-list").Parse("")
-
-	if err := root.ExecuteTemplate(os.Stdout, "responses", &Builder{state}); err != nil {
-		fail("drawing %s: %v", state.Template, err)
 	}
 }
 

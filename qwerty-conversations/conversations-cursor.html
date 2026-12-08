@@ -1,0 +1,9 @@
+{{- /*
+	What the live refresh reads to ask for what is new: the thread, how far the page has drawn (Cursor), and the newest
+	message it drew (After).  The page draws it once, and every refresh that brings something sends it again as an
+	out-of-band replacement so the next question starts from there.  Takes (array $thread $mode) where $thread is a
+	ConversationView and $mode is "oob" for the replacement.
+*/ -}}
+{{- $thread := index . 0 -}}
+{{- $count := len $thread.Messages -}}
+<div id="conv-poll" hidden data-thread="{{$thread.ID}}" data-cursor="{{$thread.Cursor}}"{{if gt $count 0}} data-after="{{(index $thread.Messages (subtract $count 1)).Token}}"{{end}}{{if eq (index . 1) "oob"}} hx-swap-oob="true"{{end}}></div>

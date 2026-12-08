@@ -4,7 +4,7 @@ Browser tests for qwertylicious's styles and scripts. Each spec runs four times:
 
 ## Running them
 
-The event and Timeline entry modals and `/quotes` draw `qwerty-event/responses.html` and `qwerty-timeline-entry/responses.html` through their real `qwerty-replies` partials, using `render/main.go`, which stands in for Emissary's builder only. The server builds it with `go build` when it starts, before it answers `/healthz`, so the first modal is never slow. The server needs Go (1.22 or newer) on the PATH.
+The conversation view (`/@me/conversations`) is drawn the same way, from `render/conversations.go`, with `conversations.mjs` playing the builder and its steps.  The event and Timeline entry modals and `/quotes` draw `qwerty-event/responses.html` and `qwerty-timeline-entry/responses.html` through their real `qwerty-replies` partials, using `render/main.go`, which stands in for Emissary's builder only. The server builds the helper with `go build` once when it starts, before it answers `/healthz`, so the first page is never slow. The server needs Go (1.22 or newer) on the PATH.
 
 ```sh
 cd tests/playwright
@@ -23,7 +23,7 @@ npx playwright show-report        # the HTML report of the last run
 
 | Path | Source |
 | --- | --- |
-| `/css` | Emissary's `theme-global` and `theme-default` stylesheets, then `qwerty-theme/stylesheet` and `qwerty-outbox/stylesheet`, in the order a real page loads them |
+| `/css` | Emissary's `theme-global` and `theme-default` stylesheets, then `qwerty-theme/stylesheet`, `qwerty-outbox/stylesheet`, and `qwerty-conversations/stylesheet`, in the order a real page loads them |
 | `/js/htmx.js`, `/js/hyperscript.js` | Emissary's htmx 1.9.12 and hyperscript 0.9.93 |
 | `/js/global.js`, `/hs/global.hs` | Emissary's `theme-global` JavaScript and hyperscript bundles, including the `Modal`, `Share`, and `Clipboard` behaviors |
 | `/.themes/qwerty-theme/streams` | `qwerty-theme/streams`, which the Notifications badge loads |
@@ -78,6 +78,11 @@ npx playwright show-report        # the HTML report of the last run
 | `/notes-poll` | One Note in the Notes tab, its poll placeholder taken from `qwerty-collection/notes-list.html`; the row's button opens `/{id}/modal`, which counts its opens. `?modal=1` also draws the same poll in an open modal, so the page holds two copies of it |
 | `/{id}/poll` | The Note's poll action: a GET answers `fixtures/poll-ballot.html`, a POST records the posted `choice` values and answers `fixtures/poll-results.html`, as Emissary's `vote-poll` and `view-html` do |
 | `/notes-poll/stats` | The votes the poll action received and the modal's opens, for the test's own `poll` cookie |
+| `/@me/conversations` | The conversation view, with `?thread=` naming one of four threads (`c_bob`, `g_trip`, `c_poll`, `c_evil`). Drawn by the real `qwerty-conversations` views through `render/conversations.go`, from the threads `conversations.mjs` holds for the test's own `conv` cookie |
+| `/@me/conversations/{send,edit,vote,read}` | The four steps, POST only, as Emissary's steps answer: each changes the test's threads, then answers the fragment the real action draws (`conversations-sent`, `conversations-one`), or a refusal in `#htmx-response-message` |
+| `/@me/conversations/{refresh,list}` | The live refresh's two GET actions, drawing the real `conversations-live` and `conversations-list` views; `ThreadChange` is played by `render/conversations.go` |
+| `/conversations/log`, `/conversations/clock` | What the steps received (sends, edits, votes, reads, and each refresh with its query and status), and a POST that sets the time new messages are stamped with |
+| `/conversations/inbound`, `/conversations/outage` | A POST that adds a message from Bob to a thread, and one that makes `refresh` answer 500 until it is turned off |
 
 The photo routes keep their posts in memory, under the collection id the spec makes up, so tests running at once never share a post.
 
@@ -128,6 +133,19 @@ EMISSARY_DIR=../../../emissary QWERTY_DIR=/path/to/broken-copy CI=1 npx playwrig
 `CI=1` starts a fresh server instead of reusing one already running from the real repo.
 
 ## The specs
+
+`conversations.spec.mjs` checks the conversation view (`qwerty-conversations`):
+
+- **The thread's look.** Your messages sit on the right in the accent color and everyone else's on the left in gray, and both bubbles' text has 4.5:1 contrast in light and dark. A bubble in a run has a tail and a picture only on its last, a new day starts a run and a day heading, and a group names the sender above a run.
+- **Edited and spoilers.** An edited message says Edited with the time as its title. A content warning hides the text behind a disclosure that opens from the keyboard.
+- **The thread on load.** It is scrolled to its newest message, its list is a `role="log"`, and each bubble tells a screen reader who wrote it.
+- **The list and the layout.** Newest first, with a plain snippet and an unread dot, and a thread is marked read once when it opens. A thread that is not there answers like one that is not yours. Two panes on a wide screen, one at a time with a way back on a phone, 44px controls, and no fade under `prefers-reduced-motion`.
+- **Polls.** A ballot (radios, or checkboxes when a poll takes several) where the viewer can vote and results where they cannot, a closed poll labelled Closed, the author's totals, a vote that swaps only its own bubble, and a refused vote shown in the alert. A poll message has no editor.
+- **Edit.** Edit is on the User's own text messages in a conversation and in a group, and on no one else's. It opens with the text and the focus in it, a save swaps the bubble and marks it Edited, a refusal shows in the alert and leaves the message, and the keyboard and Cancel work.
+- **Reply.** A send appends the message, clears the box, scrolls to it, and takes the tail from the message before it without redrawing that message (a MutationObserver sees one added node and none removed, an open edit on it survives, and focus returns to Edit after a save). The box is read-only while the send is on its way. Ctrl+Enter sends and Enter alone does not, a refusal keeps what was typed, and a new day gets its heading.
+- **Live refresh.** On a clock the test moves: a new message arrives without a reload and takes the tail, nothing is asked while the tab is hidden and a check runs as soon as it is shown, each failed check doubles the wait up to five minutes and one answer resets it, a half-typed reply keeps its text and focus, an open edit is not drawn over, a reader who scrolled up stays put, a send and a refresh that cross draw the message once and leave one day heading, a redirect to sign-in draws nothing and stops polling, a page whose last message is gone gets the whole log again, a thread that is not yours answers nothing, and the list is redrawn unless a row has focus. Each guard in the script fails one of these when it is taken out.
+- **The phone layout.** With the theme's real menu button on the page, the view starts at the top and is the screen's height, and each header is at least as tall as the button and keeps its title clear of it, at several values of `--rhythm`. The view is the window's height without `dvh`, and follows a stand-in `visualViewport` when the keyboard shrinks it (the real iOS keyboard is only checked in WebKit by hand).
+- **Hostile content.** A name, a content warning, a poll choice, and a message made of `<script>` and `<img onerror>` stay text, and nothing runs. Without the template's escaping, or with a name printed raw, it fails.
 
 `access.spec.mjs` checks the following:
 

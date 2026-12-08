@@ -1,0 +1,36 @@
+{{- /* The conversation list, newest first.  The open thread's row is marked, and its unread dot is dropped because opening it reads it. */ -}}
+{{- $open := .QueryParam "thread" -}}
+{{- $threads := .Threads -}}
+<header class="conv-list-header">
+	<h1 id="conv-list-title">Messages</h1>
+</header>
+
+{{- if $threads -}}
+	<ul class="conv-list">
+		{{- range $threads -}}
+			<li>
+				<a class="conv-item turboclick" href="/@me/conversations?thread={{.ID}}"{{if eq .ID $open}} aria-current="page"{{end}}>
+					{{- if .IsGroup -}}
+						<span class="avatar conv-avatar conv-avatar-group" aria-hidden="true">{{icon "people-fill"}}</span>
+					{{- else -}}
+						{{- range .Participants -}}
+							{{- template "conversations-avatar" . -}}
+						{{- end -}}
+					{{- end -}}
+					<span class="conv-item-main">
+						<span class="conv-item-top">
+							<span class="conv-item-title">{{.Title}}</span>
+							<time class="conv-item-time text-sm" datetime="{{isoDate .Created}}">{{tinyDate .Created}}</time>
+						</span>
+						<span class="conv-item-snippet">{{if .LatestMine}}You: {{end}}{{.Snippet}}</span>
+					</span>
+					{{- if and .Unread (ne .ID $open) -}}
+						<span class="conv-unread" role="img" aria-label="Unread messages"></span>
+					{{- end -}}
+				</a>
+			</li>
+		{{- end -}}
+	</ul>
+{{- else -}}
+	<p class="conv-empty">No conversations yet. Direct messages you send or get will show up here.</p>
+{{- end -}}
