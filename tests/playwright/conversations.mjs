@@ -240,6 +240,14 @@ export function conversations({ page, render, formData }) {
 			return true
 		}
 
+		// While this is on, a read takes three seconds to answer, so a test can look at what the page does meanwhile
+		if (path == "/conversations/slow-read" && request.method == "POST") {
+			stateFor(request).slowRead = String((await formData(request)).get("on")) == "true"
+			response.writeHead(204)
+			response.end()
+			return true
+		}
+
 		const step = path.match(/^\/@me\/conversations(?:\/(send|edit|vote|read|refresh|list))?$/)
 		if (!step) {
 			return false
@@ -343,7 +351,11 @@ export function conversations({ page, render, formData }) {
 			state.log.reads.push(thread.id)
 			thread.messages.forEach((item) => { item.unread = false })
 		}
-		html(response, "")
+		if (state.slowRead) {
+			setTimeout(() => html(response, ""), 3000)
+		} else {
+			html(response, "")
+		}
 		return true
 	}
 }

@@ -233,6 +233,14 @@ test.describe("Conversation list", () => {
 		await expect(page.locator(".conv-thread-pane")).toBeVisible()
 		await expect(page.locator(".conv-back")).toBeVisible()
 
+		// The theme draws its phone layout below 640px, so the view switches at the same width
+		await page.setViewportSize({ width: 640, height: 700 })
+		await expect(page.locator(".conv-list-pane")).toBeVisible()
+		await expect(page.locator(".conv-thread-pane")).toBeVisible()
+		await page.setViewportSize({ width: 639, height: 700 })
+		await expect(page.locator(".conv-list-pane")).toBeHidden()
+
+		await page.setViewportSize({ width: 390, height: 700 })
 		await open(page)
 		await expect(page.locator(".conv-list-pane")).toBeVisible()
 		await expect(page.locator(".conv-thread-pane")).toBeHidden()
@@ -697,6 +705,24 @@ test.describe("Live refresh", () => {
 		await expect(page.locator(".msg-text").nth(-2)).toHaveText("Crossed wires")
 		await expect(page.locator(".msg-text").last()).toHaveText("Mine too")
 		expect(await page.locator("#messages > .msg").evaluateAll((items) => new Set(items.map((item) => item.id)).size)).toBe(7)
+	})
+
+	test("keeps checking for new messages while a read is still on its way", async ({ page }) => {
+		await open(page, "c_bob")
+		await page.request.post("/conversations/slow-read", { form: { on: "true" } })
+
+		// The first message is drawn and its read is sent, and the server sits on that read
+		await inbound(page, "c_bob", "First")
+		await tick(page, 5000)
+		await expect(page.locator(".msg-text").last()).toHaveText("First")
+		await expect.poll(async () => (await log(page)).reads.length).toBe(2)
+
+		// The next check comes due while the read is open.  It must go out at once and not wait behind the read,
+		// which takes three seconds to answer.
+		await inbound(page, "c_bob", "Second")
+		await tick(page, 6100)
+		await expect(page.locator(".msg-text").last()).toHaveText("Second", { timeout: 1500 })
+		expect(await refreshes(page)).toHaveLength(2)
 	})
 
 	test("waits for an open edit instead of drawing over it, then catches up", async ({ page }) => {

@@ -422,7 +422,7 @@
 }
 
 /* Phones: one pane at a time, the thread when one is open */
-@media screen and (max-width: 640px) {
+@media screen and (width < 640px) {
 
 	.conversations {
 		grid-template-columns: minmax(0, 1fr);

@@ -25,6 +25,7 @@
 
 	<span id="conv-live-thread" hidden hx-push-url="false"></span>
 	<span id="conv-live-list" hidden hx-push-url="false"></span>
+	<span id="conv-live-read" hidden hx-push-url="false"></span>
 
 	<script>
 		/*
@@ -44,6 +45,7 @@
 			// in flight, and a dropped request would look like a success
 			const threadSource = document.getElementById("conv-live-thread")
 			const listSource = document.getElementById("conv-live-list")
+			const readSource = document.getElementById("conv-live-read")
 			const longest = 5 * 60 * 1000
 
 			// htmx.ajax only rejects when the request never got an answer.  A 4xx or 5xx is answered, so watch for it
@@ -113,7 +115,7 @@
 						const current = document.getElementById("messages")
 						current.scrollTop = current.scrollHeight
 					}
-					ask(threadSource, "POST", "/@me/conversations/read", { target: threadSource, swap: "none", values: { thread: state.dataset.thread } }).catch(() => {})
+					ask(readSource, "POST", "/@me/conversations/read", { target: readSource, swap: "none", values: { thread: state.dataset.thread } }).catch(() => {})
 				}
 			}
 
