@@ -52,8 +52,8 @@ jobs:
           cache: npm
           cache-dependency-path: tests/playwright/package-lock.json
 
-      # The server builds tests/playwright/render with `go build` the first time a spec draws
-      # a response template. That helper is its own stdlib-only module (go 1.22), so it never
+      # The server builds tests/playwright/render with `go build` when it starts, before
+      # it answers /healthz. That helper is its own stdlib-only module (go 1.22), so it never
       # builds against Emissary and does not need Emissary's Go version.
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

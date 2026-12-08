@@ -4,7 +4,7 @@ Browser tests for qwertylicious's styles and scripts. Each spec runs four times:
 
 ## Running them
 
-The event and Timeline entry modals and `/quotes` draw `qwerty-event/responses.html` and `qwerty-timeline-entry/responses.html` through their real `qwerty-replies` partials, using `render/main.go`, which stands in for Emissary's builder only. The server builds it with `go build` the first time one is drawn, so those specs need Go (1.22 or newer) on the PATH.
+The event and Timeline entry modals and `/quotes` draw `qwerty-event/responses.html` and `qwerty-timeline-entry/responses.html` through their real `qwerty-replies` partials, using `render/main.go`, which stands in for Emissary's builder only. The server builds it with `go build` when it starts, before it answers `/healthz`, so the first modal is never slow. The server needs Go (1.22 or newer) on the PATH.
 
 ```sh
 cd tests/playwright
