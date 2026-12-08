@@ -5,7 +5,11 @@
 // the four steps (send, edit, vote, read) the way build/step_Conversation.go does, and hands the views what the
 // builder would, so a change to a view is checked against the contract in Emissary's build/AGENTS.md.
 //
-// Each test keeps its own threads, named by a cookie, so tests running at once never share one.
+// It also serves the conversation stream (/@me/streams/conversations) the way Emissary does, through the stream
+// code server.mjs shares with the notification stream, and appends an entry wherever Emissary would: a message
+// that arrives, a send or an edit, and a read that cleared something.  Entries carry no message text.
+//
+// Each test keeps its own threads and stream, named by a cookie, so tests running at once never share one.
 
 const me = { actorUrl: "https://qwerty.test/@me", name: "Me", username: "me@qwerty.test", iconUrl: "" }
 const bob = { actorUrl: "https://a.example/@bob", name: "Bob Archer", username: "bob@a.example", iconUrl: "" }
@@ -14,6 +18,9 @@ const evil = { actorUrl: "https://evil.example/@x", name: `<img src=x onerror="w
 
 // The 500 characters Emissary allows a message and its content warning together
 const limit = 500
+
+// The signed-in User's ID, which Emissary writes into the stream element's owner attribute
+export const userID = "6ad8b0000000000000000042"
 
 const at = (day, time) => `2026-07-${day}T${time}:00Z`
 
@@ -41,9 +48,10 @@ function poll(options, extra = {}) {
 	return { options: options.map(([title, votes]) => ({ title, votes })), multiple: false, expired: false, endTime: "2026-12-03T12:00:00Z", voters: 0, isAuthor: false, ownChoices: [], ...extra }
 }
 
-function newState() {
+function newState(stream) {
 	return {
 		log: { sends: [], edits: [], votes: [], reads: [], refreshes: [], lists: 0 },
+		stream: stream.newState(),
 		down: false,
 		now: null,
 		next: 1,
@@ -146,20 +154,44 @@ function view(thread) {
 // The state a view is drawn from: the list, newest first, and every thread by ID
 function viewState(state, name, query) {
 	const threads = state.threads.map(summary).sort((a, b) => b.created.localeCompare(a.created))
-	return { app: "conversations", conversations: { view: name, query, threads, views: Object.fromEntries(state.threads.map((thread) => [thread.id, view(thread)])) } }
+	return { app: "conversations", conversations: { userId: userID, view: name, query, threads, views: Object.fromEntries(state.threads.map((thread) => [thread.id, view(thread)])) } }
 }
 
 // conversations returns the route for /@me/conversations and its steps, given what server.mjs provides
-export function conversations({ page, render, formData }) {
+export function conversations({ page, render, formData, stream }) {
 
 	const states = new Map()
 
+	const cookie = (request) => (request.headers.cookie || "").match(/(?:^|;\s*)conv=([^;]+)/)?.[1]
+
 	function stateFor(request) {
-		const id = (request.headers.cookie || "").match(/(?:^|;\s*)conv=([^;]+)/)?.[1] ?? "none"
+		const id = cookie(request) ?? "none"
 		if (!states.has(id)) {
-			states.set(id, newState())
+			states.set(id, newState(stream))
 		}
 		return states.get(id)
+	}
+
+	// announce appends the stream entry Emissary appends when the User's conversations change: seq and createDate, nothing else
+	function announce(state) {
+		stream.append(state.stream, 1, (seq) => ({ seq, createDate: Date.now() }))
+	}
+
+	// signedOut answers as Emissary's error handler does for an expired session: a 303 to /signin?next=<the address
+	// asked for>, which a browser follows to the sign-in page.  The "same" mode redirects back to the same path with
+	// another query instead, which a check of the path alone would take for the answer.
+	function signedOut(state, request, response, path, query) {
+		if (!state.expired) {
+			return false
+		}
+		if (state.expired == "same" && query.has("signedout")) {
+			html(response, `<p class="text-red">Signed out</p>`)
+		} else {
+			const location = state.expired == "same" ? `${path}?signedout=1` : `/signin?next=${encodeURIComponent(request.url)}`
+			response.writeHead(303, { Location: location, "Cache-Control": "no-store" })
+			response.end()
+		}
+		return true
 	}
 
 	// refusal answers as Emissary's WrapInlineError does: 200, retargeted to the page's message span
@@ -209,8 +241,32 @@ export function conversations({ page, render, formData }) {
 	async function answer(request, response, path, query) {
 
 		if (path == "/conversations/log") {
+			const { stream: live, log } = stateFor(request)
 			response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
-			response.end(JSON.stringify(stateFor(request).log))
+			response.end(JSON.stringify({ ...log, stream: { reads: live.reads, live: live.live.size, legacyLive: live.legacyLive.size, seq: live.seq } }))
+			return true
+		}
+
+		// While this is on, the stream answers 404 as an Emissary without it does, and the page falls back to SSE
+		if (path == "/conversations/legacy" && request.method == "POST") {
+			stateFor(request).stream.legacy = String((await formData(request)).get("on")) == "true"
+			response.writeHead(204)
+			response.end()
+			return true
+		}
+
+		// The stream, as Emissary serves it
+		if (path == "/@me/streams/conversations" && (request.method == "GET" || request.method == "HEAD")) {
+			const state = stateFor(request)
+			if (!signedOut(state, request, response, path, query)) {
+				stream.serve(state.stream, request, response, query)
+			}
+			return true
+		}
+
+		// The older Emissary's SSE route, which the stream script falls back to
+		if (path == "/@me/sse/notifications" && cookie(request)) {
+			stream.serveLegacy(stateFor(request).stream, request, response)
 			return true
 		}
 
@@ -221,12 +277,14 @@ export function conversations({ page, render, formData }) {
 			return true
 		}
 
-		// A new message from Bob, as if he had just sent it to the thread
+		// A new message from Bob, as if he had just sent it to the thread.  seen=true is one already read on another device,
+		// so reading it clears nothing and appends no stream entry.
 		if (path == "/conversations/inbound" && request.method == "POST") {
 			const form = await formData(request)
 			const thread = stateFor(request).threads.find((item) => item.id == form.get("thread"))
 			const created = new Date(Date.parse(thread.messages.at(-1).created) + 60000).toISOString().replace(".000", "")
-			thread.messages.push(message(`r_in${stateFor(request).next++}`, bob, String(form.get("text")), created, { unread: true }))
+			thread.messages.push(message(`r_in${stateFor(request).next++}`, bob, String(form.get("text")), created, { unread: form.get("seen") != "true" }))
+			announce(stateFor(request))
 			response.writeHead(204)
 			response.end()
 			return true
@@ -248,9 +306,11 @@ export function conversations({ page, render, formData }) {
 			return true
 		}
 
-		// While this is on, every step answers as a signed-out session does: a redirect to the sign-in page
+		// While this is on, every step and the stream answer as a signed-out session does: a redirect to the sign-in page
+		// (mode "same": a redirect to the same path with another query)
 		if (path == "/conversations/expire" && request.method == "POST") {
-			stateFor(request).expired = String((await formData(request)).get("on")) == "true"
+			const form = await formData(request)
+			stateFor(request).expired = String(form.get("on")) == "true" ? (String(form.get("mode")) == "same" ? "same" : "signin") : ""
 			response.writeHead(204)
 			response.end()
 			return true
@@ -269,9 +329,7 @@ export function conversations({ page, render, formData }) {
 		const state = stateFor(request)
 		const params = { thread: query.get("thread") ?? "", message: query.get("message") ?? "", cursor: query.get("cursor") ?? "", after: query.get("after") ?? "" }
 
-		if (step[1] && state.expired) {
-			response.writeHead(302, { Location: "/signin" })
-			response.end()
+		if (step[1] && signedOut(state, request, response, path, query)) {
 			return true
 		}
 
@@ -325,6 +383,7 @@ export function conversations({ page, render, formData }) {
 				// The server's clock: a minute after the thread's newest message unless the test set one (/conversations/clock)
 				const created = state.now ?? new Date(Date.parse(thread.messages.at(-1).created) + 60000).toISOString().replace(".000", "")
 				thread.messages.push(message(`m_new${state.next++}`, me, text, created, { spoilerText: spoiler }))
+				announce(state)
 				html(response, render(viewState(state, "conversations-sent", { thread: thread.id })))
 			}
 			return true
@@ -340,6 +399,7 @@ export function conversations({ page, render, formData }) {
 			} else {
 				state.log.edits.push({ message: target.token, text: field("text"), spoiler: field("spoiler") })
 				Object.assign(target, { plain: field("text"), text: field("text"), html: `<p>${escape(field("text"))}</p>`, spoilerText: field("spoiler"), edited: state.now ?? at("06", "13:00") })
+				announce(state)
 				html(response, render(viewState(state, "conversations-one", params)))
 			}
 			return true
@@ -368,6 +428,10 @@ export function conversations({ page, render, formData }) {
 		const thread = state.threads.find((item) => item.id == field("thread"))
 		if (thread) {
 			state.log.reads.push(thread.id)
+			// Emissary announces a read only when it cleared something
+			if (thread.messages.some((item) => item.unread)) {
+				announce(state)
+			}
 			thread.messages.forEach((item) => { item.unread = false })
 		}
 		if (state.slowRead) {

@@ -10,9 +10,14 @@
 // one event covers all of it. data-qwerty-stream-owner (the signed-in account's ID) keeps each account's
 // offsets apart on a shared browser. data-qwerty-stream-resume="false" keeps the offset in memory only, for a
 // page that should react to changes after it was drawn and never to older ones (the access stream, which redraws
-// an article when a purchase lands). A 401 or 403 stops the stream for good: a visitor without the right to read it
-// is not retried. On a server without the stream (404), the element's
-// data-qwerty-stream-fallback SSE URL is used instead, with the same event, so nothing else has to change.
+// an article when a purchase lands). A page like that has a gap between being drawn and the stream connecting, so
+// data-qwerty-stream-catchup="true" fires the event once after the connection's first successful read, even when
+// nothing was missed, and the page refreshes whatever it drew too early. A 401 or 403 stops the stream for good: a
+// visitor without the right to read it is not retried. So does a redirect: Emissary answers an expired session with a
+// 303 to the sign-in page, which fetch follows to a page that is not a stream. On a server without the stream (404), the
+// element's data-qwerty-stream-fallback SSE URL is used instead, with the same event, so nothing else has to change.
+// window.qwertyStreams.disconnect(url) closes a stream for a page that is done with it; connecting it again later
+// starts a new connection.
 //
 // Protocol: https://github.com/durable-streams/durable-streams/blob/main/PROTOCOL.md (read path only)
 ;(function () {
@@ -78,6 +83,7 @@
 	function schedule(connection, delay) {
 		clearTimeout(connection.timer)
 		connection.timer = setTimeout(function () {
+			if (connection.stopped) return
 			if (document.visibilityState == "hidden") {
 				connection.waiting = true
 				return
@@ -93,12 +99,31 @@
 		schedule(connection, delay / 2 + Math.random() * (delay / 2))
 	}
 
+	// caughtUp fires the one catch-up event a page asked for (data-qwerty-stream-catchup), unless one already went
+	// out for this connection
+	function caughtUp(connection, entries) {
+		if (!connection.catchup || connection.caughtUp) return
+		connection.caughtUp = true
+		fire(connection, entries)
+	}
+
 	// start checks that the stream exists, then opens it. A 404 means an older Emissary: use the fallback.
 	function start(connection) {
+		if (connection.stopped) return
+
 		var offset = loadOffset(connection)
 
 		fetch(streamURL(connection.url, offset || "now"), { method: "GET", credentials: "same-origin", headers: { Accept: "application/json" } })
 			.then(function (response) {
+				// disconnect() was called while this was on its way
+				if (connection.stopped) return
+
+				// An expired session is redirected to the sign-in page, which fetch followed to a 200 that is not a stream
+				if (response.redirected) {
+					connection.stopped = true
+					return
+				}
+
 				if (response.status == 404 || response.status == 405) {
 					fallback(connection)
 					return
@@ -113,6 +138,7 @@
 				// The saved offset is too old (or from another account): start again from the tail, and refresh once
 				if (response.status == 410) {
 					forgetOffset(connection)
+					connection.caughtUp = true
 					fire(connection, [])
 					start(connection)
 					return
@@ -127,7 +153,12 @@
 				var next = response.headers.get("Stream-Next-Offset")
 
 				return response.json().then(function (entries) {
-					if (offset && entries.length > 0) fire(connection, entries)
+					if (connection.stopped) return
+					if (offset && entries.length > 0) {
+						connection.caughtUp = true
+						fire(connection, entries)
+					}
+					caughtUp(connection, [])
 					if (next) saveOffset(connection, next)
 					connection.offset = next || offset
 					open(connection)
@@ -142,6 +173,7 @@
 	// minute; EventSource would reconnect to the same URL (and the old offset), so this closes it and reopens
 	// at the newest offset instead.
 	function open(connection) {
+		if (connection.stopped) return
 		connection.waiting = false
 
 		if (connection.source) connection.source.close()
@@ -174,6 +206,7 @@
 		source.onerror = function () {
 			source.close()
 			if (connection.source === source) connection.source = null
+			if (connection.stopped) return
 
 			// A connection that delivered a control event ended normally: reopen at once. Otherwise back off,
 			// and re-check the stream first (it may answer 410 for an offset that is gone).
@@ -192,6 +225,9 @@
 	function fallback(connection) {
 		if (!connection.fallbackURL) return
 		connection.fallback = new EventSource(connection.fallbackURL, { withCredentials: true })
+		connection.fallback.onopen = function () {
+			caughtUp(connection, [])
+		}
 		connection.fallback.onmessage = function () {
 			fire(connection, [])
 		}
@@ -228,6 +264,8 @@
 				url: url,
 				owner: element.getAttribute("data-qwerty-stream-owner") || "",
 				resume: element.getAttribute("data-qwerty-stream-resume") != "false",
+				catchup: element.getAttribute("data-qwerty-stream-catchup") == "true",
+				caughtUp: false,
 				stopped: false,
 				eventName: eventName,
 				fallbackURL: fallbackURL,
@@ -241,6 +279,18 @@
 			connections[url] = connection
 			start(connection)
 		}
+	}
+
+	// disconnect closes a stream and forgets it, for a page that no longer shows what it drives. A request still on
+	// its way finds the connection stopped and does nothing.
+	function disconnect(url) {
+		var connection = connections[url]
+		if (!connection) return
+		connection.stopped = true
+		clearTimeout(connection.timer)
+		if (connection.source) connection.source.close()
+		if (connection.fallback) connection.fallback.close()
+		delete connections[url]
 	}
 
 	// A page shown again (a background tab, or a restore from the back-forward cache) catches up at once
@@ -268,7 +318,7 @@
 		connect(event.target)
 	})
 
-	window.qwertyStreams = { connect: connect, connections: connections }
+	window.qwertyStreams = { connect: connect, disconnect: disconnect, connections: connections }
 
 	if (document.readyState == "loading") {
 		document.addEventListener("DOMContentLoaded", function () {

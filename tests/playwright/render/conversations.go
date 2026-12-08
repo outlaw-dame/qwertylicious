@@ -103,20 +103,22 @@ type Change struct {
 // IsEmpty is TRUE when there is no such thread
 func (view View) IsEmpty() bool { return view.ID == "" }
 
-// ConversationsState is everything the stub builder answers: the list, each thread's view by ID, the query string,
+// ConversationsState is everything the stub builder answers: the signed-in User's ID, the list, each thread's view by ID, the query string,
 // and the name of the view to draw.  A thread ID that is not in Views answers as Emissary does for one that is
 // not the User's: an empty view.
 type ConversationsState struct {
+	UserID  string            `json:"userId"`
 	View    string            `json:"view"`
 	Query   map[string]string `json:"query"`
 	Threads []Thread          `json:"threads"`
 	Views   map[string]View   `json:"views"`
 }
 
-// ConversationsBuilder stands in for build.Conversations
+// ConversationsBuilder stands in for build.Conversations.  UserID is the signed-in User's ID, as hex text.
 type ConversationsBuilder struct{ state ConversationsState }
 
 func (b *ConversationsBuilder) QueryParam(key string) string { return b.state.Query[key] }
+func (b *ConversationsBuilder) UserID() string               { return b.state.UserID }
 func (b *ConversationsBuilder) Threads() []Thread            { return b.state.Threads }
 func (b *ConversationsBuilder) Thread(id string) View        { return b.state.Views[id] }
 
