@@ -356,9 +356,12 @@ test("deleting an unread row announces it, and changes that clear nothing announ
 	await second.goto(`/streams?id=${id}`)
 	await connected(request, id, 2)
 
-	// One of two unread rows is deleted: the stream announces it and the badge redraws, still showing
+	// One of two unread rows is deleted: the stream announces it and both pages redraw their badge, still showing.
+	// The server counts every refresh of the stream, and the two pages ask at once, so which of them is drawn with
+	// 1 and which with 2 is not fixed. What is fixed is that each page asked exactly once.
 	await second.evaluate(() => fetch("/streams/delete?unread=1"))
-	await expect(badge(first)).toHaveAttribute("data-count", "1")
+	await expect.poll(async () => (await stats(request, id)).badge).toBe(2)
+	await expect(badge(first)).toHaveAttribute("data-count", /^[12]$/)
 	await expect(badge(first)).not.toHaveClass(/hide/)
 	expect((await stats(request, id)).seq).toBe(1)
 
