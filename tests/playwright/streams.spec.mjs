@@ -322,3 +322,53 @@ test("a disconnect during a read that finds no stream opens no fallback", async 
 	expect((await stats(request, id)).legacyLive).toBe(0)
 	expect(await events(page)).toBe(0)
 })
+
+test("a read made on another page hides this page's badge", async ({ context, request }, testInfo) => {
+	const id = newStream(testInfo)
+
+	const first = await context.newPage()
+	await first.goto(`/streams?id=${id}`)
+	await connected(request, id)
+
+	// Something else makes the badge draw once, so it starts out showing
+	await request.get(`/streams/append?id=${id}&count=1`)
+	await expect(badge(first)).toHaveAttribute("data-count", "1")
+	await expect(badge(first)).not.toHaveClass(/hide/)
+
+	// A second page reads everything; the stream announces it and the first page redraws
+	const second = await context.newPage()
+	await second.goto(`/streams?id=${id}`)
+	await connected(request, id, 2)
+	await second.evaluate(() => fetch("/streams/read"))
+
+	await expect(badge(first)).toHaveClass(/hide/)
+	expect((await stats(request, id)).unread).toBe(0)
+})
+
+test("deleting an unread row announces it, and changes that clear nothing announce nothing", async ({ context, request }, testInfo) => {
+	const id = newStream(testInfo)
+
+	const first = await context.newPage()
+	await first.goto(`/streams?id=${id}`)
+	await connected(request, id)
+
+	const second = await context.newPage()
+	await second.goto(`/streams?id=${id}`)
+	await connected(request, id, 2)
+
+	// One of two unread rows is deleted: the stream announces it and the badge redraws, still showing
+	await second.evaluate(() => fetch("/streams/delete?unread=1"))
+	await expect(badge(first)).toHaveAttribute("data-count", "1")
+	await expect(badge(first)).not.toHaveClass(/hide/)
+	expect((await stats(request, id)).seq).toBe(1)
+
+	// Deleting a row that was already read changes no count, so nothing is announced
+	await second.evaluate(() => fetch("/streams/delete?unread=0"))
+
+	// Reading the last unread row announces once; reading again, or deleting an unread row that is not there, does not
+	await second.evaluate(() => fetch("/streams/read"))
+	await expect(badge(first)).toHaveClass(/hide/)
+	await second.evaluate(() => fetch("/streams/read"))
+	await second.evaluate(() => fetch("/streams/delete?unread=1"))
+	expect((await stats(request, id)).seq).toBe(2)
+})
