@@ -931,7 +931,7 @@ const streamStates = new Map()
 
 // newStreamState is a stream with nothing in it
 function newStreamState() {
-	return { seq: 0, entries: [], retain: 0, legacy: false, deny: false, failReads: 0, redirect: false, lifetime: 55000, live: new Set(), legacyLive: new Set(), badge: 0, redraws: 0, reads: [] }
+	return { seq: 0, entries: [], retain: 0, legacy: false, deny: false, failReads: 0, redirect: false, lifetime: 55000, live: new Set(), legacyLive: new Set(), badge: 0, unread: 2, redraws: 0, reads: [] }
 }
 
 // streamState returns the test's stream, made on first use
@@ -1029,6 +1029,31 @@ function streamRoute(request, response, path, query) {
 		return true
 	}
 
+	// A User with two unread notifications reads them all from another page.  As Emissary does, an entry is
+	// appended only when the read cleared something, and a bulk read's entry names no notification.
+	if (path == "/streams/read") {
+		const state = streamState(streamID(request))
+		if (state.unread > 0) {
+			state.unread = 0
+			streamAppend(state, 1, (seq) => ({ seq }))
+		}
+		response.writeHead(204)
+		response.end()
+		return true
+	}
+
+	// Another page deletes one notification.  An entry is appended only for a row that was unread.
+	if (path == "/streams/delete") {
+		const state = streamState(streamID(request))
+		if (query.get("unread") == "1" && state.unread > 0) {
+			state.unread--
+			streamAppend(state, 1)
+		}
+		response.writeHead(204)
+		response.end()
+		return true
+	}
+
 	if (path == "/streams/config") {
 		const state = streamState(query.get("id"))
 		if (query.has("legacy")) state.legacy = query.get("legacy") == "1"
@@ -1048,7 +1073,7 @@ function streamRoute(request, response, path, query) {
 	if (path == "/streams/stats") {
 		const state = streamState(query.get("id"))
 		response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
-		response.end(JSON.stringify({ badge: state.badge, redraws: state.redraws, reads: state.reads, live: state.live.size, legacyLive: state.legacyLive.size, seq: state.seq }))
+		response.end(JSON.stringify({ badge: state.badge, unread: state.unread, redraws: state.redraws, reads: state.reads, live: state.live.size, legacyLive: state.legacyLive.size, seq: state.seq }))
 		return true
 	}
 
@@ -1057,7 +1082,8 @@ function streamRoute(request, response, path, query) {
 		const state = streamState(streamID(request))
 		state.badge++
 		response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" })
-		response.end(`<span id="nav-notifications-badge" data-count="${state.badge}"></span>`)
+		// As navigation-desktop.html does: the badge is hidden once nothing is unread
+		response.end(`<span id="nav-notifications-badge" class="${state.unread > 0 ? "" : "hide"}" data-count="${state.badge}"></span>`)
 		return true
 	}
 
