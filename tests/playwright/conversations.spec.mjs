@@ -1,17 +1,72 @@
 // The conversation view: a list beside one open thread, drawn by qwerty-conversations' real views (see conversations.mjs).
 // It checks the look of a thread (own messages right in the accent color, others left in gray, runs, tails, day headings),
-// the poll, edit, and reply flows through htmx, the keyboard, the phone layout, and that nothing a message or a name
-// contains runs as markup.
+// the poll, edit, and reply flows through htmx, the keyboard, the phone layout, that nothing a message or a name
+// contains runs as markup, and the live refresh: the page follows Emissary's conversation stream (see conversations.mjs,
+// which appends a stream entry wherever Emissary would) and refreshes on its event, never on a timer.
 import { test, expect } from "@playwright/test"
 import { rgba } from "./helpers.mjs"
+import { userID } from "./conversations.mjs"
 
 test.beforeEach(async ({ page }, testInfo) => {
 	await page.context().addCookies([{ name: "conv", value: testInfo.testId, url: "http://127.0.0.1:8777" }])
+	// Counts the stream's event, so a test can wait for the page to have heard what it caused
+	await page.addInitScript(() => {
+		window.__events = 0
+		window.addEventListener("qwerty:conversations", () => { window.__events++ })
+	})
 })
 
 const open = (page, thread) => page.goto(thread ? `/@me/conversations?thread=${thread}` : "/@me/conversations")
 const bubble = (page, token) => page.locator(`#msg-${token}`)
 const log = async (page) => (await page.request.get("/conversations/log")).json()
+const refreshes = async (page) => (await log(page)).refreshes
+const lists = async (page) => (await log(page)).lists
+const events = (page) => page.evaluate(() => window.__events)
+const inbound = (page, thread, text, extra = {}) => page.request.post("/conversations/inbound", { form: { thread, text, ...extra } })
+
+// live waits until the page follows the stream
+const live = (page, count = 1) => expect.poll(async () => (await log(page)).stream.live, { timeout: 10000 }).toBe(count)
+
+// ready opens the page and waits for the stream's catch-up event to have refreshed it: the list, and the open thread
+async function ready(page, thread) {
+	await open(page, thread)
+	await live(page)
+	await expect.poll(() => lists(page)).toBe(1)
+	if (thread) {
+		await expect.poll(async () => (await refreshes(page)).length).toBe(1)
+	}
+}
+
+// settled waits until nothing the page asks for has changed for a moment, so a test that counts requests starts from rest
+async function settled(page) {
+	let last = ""
+	await expect.poll(async () => {
+		const state = await log(page)
+		const now = JSON.stringify([state.refreshes.length, state.lists, state.reads.length, await events(page)])
+		const same = now === last
+		last = now
+		return same
+	}, { intervals: [300] }).toBe(true)
+}
+
+// hold stops every request to a pattern until release() is called; seen has what arrived
+async function hold(page, pattern) {
+	let release
+	const gate = new Promise((resolve) => { release = resolve })
+	const seen = []
+	await page.route(pattern, async (route) => {
+		seen.push(route.request().url())
+		await gate
+		await route.continue().catch(() => {})
+	})
+	return { release, seen }
+}
+
+// A visitor's tab is hidden or shown by the browser; the test says so the way the browser does
+const show = (page, hidden) => page.evaluate((hidden) => {
+	Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden })
+	document.dispatchEvent(new Event("visibilitychange"))
+}, hidden)
 
 // contrast is the WCAG contrast ratio of two [r, g, b] colors
 function contrast(a, b) {
@@ -249,6 +304,9 @@ test.describe("Conversation list", () => {
 
 	test("gives every control a 44px touch target", async ({ page }) => {
 		await open(page, "c_bob")
+		// The stream's catch-up draws the list again once it connects, so measure after that
+		await live(page)
+		await settled(page)
 		for (const control of [page.locator(".conv-item").first(), page.locator(".msg-edit-toggle").first(), page.locator(".conv-send"), page.locator(".conv-back")]) {
 			if (await control.isVisible()) {
 				const box = await control.boundingBox()
@@ -569,15 +627,14 @@ test.describe("Sending and refreshing leave the page's own nodes alone", () => {
 	})
 
 	test("a refresh adds only what is new, takes the tail and the picture off the message before it, and keeps its open editor", async ({ page }) => {
-		await page.clock.install()
 		await open(page, "c_bob")
+		await live(page)
 		await expect(bubble(page, "r_b5").locator(".conv-avatar")).toHaveCount(1)
 		await expect(bubble(page, "r_b5").locator(".msg-meta")).toHaveCount(1)
 		await bubble(page, "r_b5").evaluate((element) => { element.dataset.same = "yes" })
 		await watch(page)
 
-		await page.request.post("/conversations/inbound", { form: { thread: "c_bob", text: "Hello?" } })
-		await page.clock.runFor(5000)
+		await inbound(page, "c_bob", "Hello?")
 		await expect(page.locator(".msg-text").last()).toHaveText("Hello?")
 
 		const after = await seen(page)
@@ -605,23 +662,47 @@ test.describe("Sending and refreshing leave the page's own nodes alone", () => {
 	})
 
 	test("a send that crosses a refresh across midnight leaves one heading, in the right place", async ({ page }) => {
-		await page.clock.install()
 		await page.request.post("/conversations/clock", { form: { now: "2026-07-06T12:00:00Z" } })
 		await open(page, "c_bob")
-		await page.request.post("/conversations/inbound", { form: { thread: "c_bob", text: "Crossed wires" } })
+		await live(page)
+		await settled(page)
 
-		// The refresh asks from before the send, as one already on its way when Send was pressed would
-		await page.evaluate(() => { window.__stale = document.getElementById("conv-poll").outerHTML })
+		// The refresh Bob's message causes asks from before the send, as one already on its way when Send was pressed would
+		const refresh = await hold(page, "**/@me/conversations/refresh*")
+		await inbound(page, "c_bob", "Crossed wires", { seen: "true" })
+		await expect.poll(() => refresh.seen.length).toBe(1)
 		await send(page, "Mine too")
 		await expect(page.locator(".msg-text").last()).toHaveText("Mine too")
-		await page.evaluate(() => { document.getElementById("conv-poll").outerHTML = window.__stale })
-		await page.clock.runFor(6100)
-		await expect.poll(async () => (await log(page)).refreshes.length).toBe(1)
+		refresh.release()
+		await expect.poll(async () => (await refreshes(page)).length).toBeGreaterThanOrEqual(1)
 
 		await expect(page.locator("#messages > .msg")).toHaveCount(7)
 		await expect(page.locator(".msg-day")).toHaveText([/July 1, 2026/, /July 2, 2026/, /July 6, 2026/])
 		const order = await page.locator("#messages > li").evaluateAll((items) => items.map((item) => item.className.includes("msg-day") ? "day" : item.id).slice(-4))
 		expect(order).toEqual([expect.stringMatching(/^msg-r_b5$/), expect.stringMatching(/^msg-r_in/), "day", expect.stringMatching(/^msg-m_new/)])
+	})
+
+	test("a day heading that a refresh draws again is merged into the one before it", async ({ page }) => {
+		await page.request.post("/conversations/clock", { form: { now: "2026-07-06T12:00:00Z" } })
+		await open(page, "c_bob")
+		await live(page)
+		await send(page, "First thing today")
+		await expect(page.locator(".msg-text").last()).toHaveText("First thing today")
+		await expect(page.locator(".msg-day")).toHaveText([/July 1, 2026/, /July 2, 2026/, /July 6, 2026/])
+		await settled(page)
+
+		// A refresh that was built from a view of the thread without the send draws the new day's heading again,
+		// ahead of Bob's reply, which dedupe cannot catch because no message repeats
+		await page.route("**/@me/conversations/refresh*", async (route) => {
+			const response = await route.fetch()
+			const body = await response.text()
+			const heading = `<li class="msg-day"><time datetime="2026-07-06T12:00:00Z">Monday, July 6, 2026</time></li>`
+			await route.fulfill({ response, body: body.trim() ? heading + body : body })
+		})
+		await inbound(page, "c_bob", "Same day", { seen: "true" })
+		await expect(page.locator(".msg-text").last()).toHaveText("Same day")
+
+		await expect(page.locator(".msg-day")).toHaveText([/July 1, 2026/, /July 2, 2026/, /July 6, 2026/])
 	})
 
 	test("focus returns to the Edit button after a save", async ({ page }) => {
@@ -686,7 +767,15 @@ test.describe("A reply while a send is on its way", () => {
 
 test.describe("A signed-out session", () => {
 
-	const expire = (page) => page.request.post("/conversations/expire", { form: { on: "true" } })
+	const expire = (page, mode = "signin") => page.request.post("/conversations/expire", { form: { on: "true", mode } })
+	const message = "You have been signed out"
+
+	// asking collects the requests the page makes to a path, whatever the server answers
+	const asking = (page, path) => {
+		const asked = []
+		page.on("request", (request) => { if (new URL(request.url()).pathname == path) { asked.push(request.url()) } })
+		return asked
+	}
 
 	test("does not draw the sign-in page into the log when a send is redirected there, and keeps what was typed", async ({ page }) => {
 		await open(page, "c_bob")
@@ -701,39 +790,70 @@ test.describe("A signed-out session", () => {
 		await expect(page.locator("#messages")).not.toContainText("Sign in")
 	})
 
-	test("stops polling and draws nothing into the log or the list when a refresh is redirected", async ({ page }) => {
-		await page.clock.install()
-		await open(page, "c_bob")
-		const asked = []
-		page.on("request", (request) => { if (request.url().includes("/@me/conversations/refresh")) { asked.push(request.url()) } })
+	test("stops refreshing, draws nothing into the log or the list, and closes the stream when a refresh is redirected", async ({ page }) => {
+		await ready(page, "g_trip")
 		await expire(page)
+		const asked = asking(page, "/@me/conversations/refresh")
 		const count = await page.locator(".msg").count()
 		const rows = await page.locator(".conv-item").count()
 
-		await page.clock.runFor(5000)
+		await inbound(page, "g_trip", "Anyone?")
+		await expect(page.getByRole("alert")).toContainText(message)
 		await expect.poll(() => asked.length).toBe(1)
-		await expect(page.getByRole("alert")).toContainText("signed out")
-		await page.clock.runFor(120000)
+		await live(page, 0)
 		await expect(page.locator(".msg")).toHaveCount(count)
 		await expect(page.locator(".conv-item")).toHaveCount(rows)
 		await expect(page.locator("h1", { hasText: "Sign in" })).toHaveCount(0)
 		await expect(page.locator(".conversations")).not.toContainText("Your session ended")
+
+		// Nothing asks again, not even for an event the page makes up
+		await page.evaluate(() => window.dispatchEvent(new CustomEvent("qwerty:conversations")))
+		await page.waitForTimeout(300)
 		expect(asked).toHaveLength(1)
 	})
 
 	test("does not draw the sign-in page into the list pane", async ({ page }) => {
-		await page.clock.install()
-		await open(page)
-		const asked = []
-		page.on("request", (request) => { if (request.url().includes("/@me/conversations/list")) { asked.push(request.url()) } })
+		await ready(page)
 		await expire(page)
+		const asked = asking(page, "/@me/conversations/list")
 		const rows = await page.locator(".conv-item").count()
-		await page.clock.runFor(30000)
+
+		await inbound(page, "g_trip", "Anyone?")
 		await expect.poll(() => asked.length).toBe(1)
+		await live(page, 0)
 		await expect(page.locator(".conv-item")).toHaveCount(rows)
 		await expect(page.locator(".conv-list-pane")).not.toContainText("Your session ended")
-		await page.clock.runFor(120000)
+		await page.evaluate(() => window.dispatchEvent(new CustomEvent("qwerty:conversations")))
+		await page.waitForTimeout(300)
 		expect(asked).toHaveLength(1)
+	})
+
+	test("catches a redirect back to the same path with another query, which a comparison of paths alone would draw", async ({ page }) => {
+		await ready(page, "g_trip")
+		await expire(page, "same")
+		const count = await page.locator(".msg").count()
+
+		await inbound(page, "g_trip", "Anyone?")
+		await expect(page.getByRole("alert")).toContainText(message)
+		await expect(page.locator(".msg")).toHaveCount(count)
+		await expect(page.locator(".conversations")).not.toContainText("Signed out")
+		await live(page, 0)
+	})
+
+	test("the stream itself being redirected to sign-in stops it, with no retries and no refresh", async ({ page }) => {
+		await page.clock.install()
+		await expire(page)
+		const asked = asking(page, "/@me/streams/conversations")
+
+		await open(page, "g_trip")
+		await expect.poll(() => asked.length).toBe(1)
+		await page.clock.runFor(10 * 60 * 1000)
+		await page.waitForTimeout(300)
+
+		expect(asked).toHaveLength(1)
+		expect(await refreshes(page)).toHaveLength(0)
+		expect(await lists(page)).toBe(0)
+		await live(page, 0)
 	})
 })
 
@@ -782,29 +902,19 @@ test.describe("Hostile content", () => {
 
 test.describe("Live refresh", () => {
 
-	// The page's timers run on a clock the test moves, so a wait of seconds takes no time
-	test.beforeEach(async ({ page }) => {
-		await page.clock.install()
-	})
-
-	const inbound = (page, thread, text) => page.request.post("/conversations/inbound", { form: { thread, text } })
 	const outage = (page, down) => page.request.post("/conversations/outage", { form: { down: String(down) } })
-	const refreshes = async (page) => (await log(page)).refreshes
-	const tick = (page, ms) => page.clock.runFor(ms)
-
-	// A visitor's tab is hidden or shown by the browser; the test says so the way the browser does
-	const show = (page, hidden) => page.evaluate((hidden) => {
-		Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden })
-		document.dispatchEvent(new Event("visibilitychange"))
-	}, hidden)
+	const nudge = (page) => page.evaluate(() => window.dispatchEvent(new CustomEvent("qwerty:conversations")))
+	// heard waits until the page has taken `count` events from the stream
+	const heard = (page, count) => expect.poll(() => events(page)).toBeGreaterThanOrEqual(count)
 
 	test("adds a new message without reloading and keeps the run's tail on the last bubble", async ({ page }) => {
 		await open(page, "c_bob")
+		await live(page)
+		await settled(page)
 		await page.evaluate(() => { window.__stays = true })
 		await expect(bubble(page, "r_b5")).toHaveClass(/msg-last/)
 
 		await inbound(page, "c_bob", "Are you there?")
-		await tick(page, 5000)
 
 		const arrived = page.locator(".msg").last()
 		await expect(arrived.locator(".msg-text")).toHaveText("Are you there?")
@@ -812,93 +922,100 @@ test.describe("Live refresh", () => {
 		await expect(bubble(page, "r_b5")).not.toHaveClass(/msg-last/)
 		expect(await page.evaluate(() => window.__stays)).toBe(true)
 
-		// The message is read (the page's own read on opening is the first), and a later check finds nothing new instead of drawing it again
-		await expect.poll(async () => (await log(page)).reads).toEqual(["c_bob", "c_bob"])
-		const count = await page.locator(".msg").count()
-		await tick(page, 6100)
-		await expect.poll(async () => (await refreshes(page)).length).toBe(2)
-		await expect(page.locator(".msg")).toHaveCount(count)
-		expect((await refreshes(page))[1].cursor).not.toBe((await refreshes(page))[0].cursor)
+		// The message is read, and the read's own entry makes one more refresh that finds nothing new and draws nothing again
+		await expect.poll(async () => (await log(page)).reads.length).toBe(2)
+		await settled(page)
+		const all = await refreshes(page)
+		expect(all.at(-1).cursor).not.toBe(all[0].cursor)
+		await expect(page.locator(".msg")).toHaveCount(6)
 	})
 
 	test("draws several new messages in order", async ({ page }) => {
-		await open(page, "g_trip")
-		await inbound(page, "g_trip", "First")
-		await inbound(page, "g_trip", "Second")
-		await tick(page, 5000)
+		await ready(page, "g_trip")
+		await inbound(page, "g_trip", "First", { seen: "true" })
+		await inbound(page, "g_trip", "Second", { seen: "true" })
 		await expect(page.locator(".msg-text").last()).toHaveText("Second")
 		await expect(page.locator(".msg-text").nth(-2)).toHaveText("First")
 		await expect(page.locator(".msg")).toHaveCount(6)
 	})
 
-	test("stops asking while the tab is hidden, and asks at once when it is shown", async ({ page }) => {
-		await open(page, "c_bob")
+	test("one sleep, three messages: one refresh of the thread and one of the list when the tab is shown", async ({ page }) => {
+		await ready(page, "g_trip")
 		await show(page, true)
-		await tick(page, 120000)
-		expect(await refreshes(page)).toHaveLength(0)
-
-		await inbound(page, "c_bob", "While you were away")
-		await show(page, false)
-		await expect(page.locator(".msg-text").last()).toHaveText("While you were away")
+		for (const text of ["One", "Two", "Three"]) {
+			await inbound(page, "g_trip", text, { seen: "true" })
+		}
+		await heard(page, 4)
+		await page.waitForTimeout(300)
 		expect(await refreshes(page)).toHaveLength(1)
+		expect(await lists(page)).toBe(1)
+		await expect(page.locator(".msg-text").last()).not.toHaveText("Three")
+
+		await show(page, false)
+		await expect(page.locator(".msg-text").last()).toHaveText("Three")
+		await expect(page.locator(".msg-text").nth(-3)).toHaveText("One")
+		await expect.poll(() => lists(page)).toBe(2)
+		await page.waitForTimeout(300)
+		expect(await refreshes(page)).toHaveLength(2)
+		expect(await lists(page)).toBe(2)
 	})
 
-	test("backs off while the server fails, up to a cap, and goes back to the usual pace when it answers", async ({ page }) => {
-		// Fix the jitter at its middle so each wait is exactly the doubling, and note every wait the page sets
-		await page.addInitScript(() => {
-			Math.random = () => 0.5
-			window.__waits = []
-			const set = window.setTimeout
-			window.setTimeout = function (callback, wait, ...rest) {
-				// The page works a wait out from a due time, so a few milliseconds of the page's own work come off it
-				if (wait >= 1000) {
-					window.__waits.push(Math.round(wait / 1000) * 1000)
-				}
-				return set.call(this, callback, wait, ...rest)
-			}
-		})
-		await open(page, "c_bob")
-		// The list keeps its own 30 second pace (the outage is the thread's only), so every other wait is the thread's
-		const waits = async () => (await page.evaluate(() => window.__waits)).filter((wait) => wait != 30000)
-
-		// Step the clock one wait at a time and let each answer land before the next, so every wait is the one the
-		// page set after the failure before it: twice as long each time, then held at five minutes
-		await outage(page, true)
-		const expected = [5000, 10000, 20000, 40000, 80000, 160000, 300000, 300000]
-		for (const [count, wait] of expected.entries()) {
-			await tick(page, wait)
-			await expect.poll(async () => (await refreshes(page)).length).toBe(count + 1)
-			await expect.poll(async () => (await waits()).length).toBe(count + 2)
-		}
-		expect(await waits()).toEqual([5000, ...expected.slice(1), 300000])
-		expect(Math.max(...(await waits()))).toBe(300000)
-
-		// Hiding and showing the tab does not cut a back-off short
-		const failed = (await refreshes(page)).length
+	test("a hidden tab does not mark a message read, and a shown one does", async ({ page }) => {
+		await ready(page, "g_trip")
 		await show(page, true)
-		await show(page, false)
-		await tick(page, 1000)
-		expect(await refreshes(page)).toHaveLength(failed)
+		await inbound(page, "g_trip", "While you were away")
+		await heard(page, 2)
+		await page.waitForTimeout(300)
+		expect((await log(page)).reads).toEqual([])
 
-		// One answer and it is back to the usual wait
-		await outage(page, false)
-		await inbound(page, "c_bob", "Back again")
-		await tick(page, 300000)
-		await expect(page.locator(".msg-text").last()).toHaveText("Back again")
-		await expect.poll(async () => (await waits()).at(-1)).toBe(5000)
-		const before = (await refreshes(page)).length
-		await tick(page, 5000)
-		await expect.poll(async () => (await refreshes(page)).length).toBe(before + 1)
+		await show(page, false)
+		await expect(page.locator(".msg-text").last()).toHaveText("While you were away")
+		await expect.poll(async () => (await log(page)).reads).toEqual(["g_trip"])
+	})
+
+	test("makes no requests on its own while idle for ten minutes", async ({ page }) => {
+		await page.clock.install()
+		await ready(page, "g_trip")
+		const asked = []
+		page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/@me/")) { asked.push(request.url()) } })
+
+		await page.clock.runFor(10 * 60 * 1000)
+		await page.waitForTimeout(300)
+		expect(asked).toEqual([])
+		expect(await refreshes(page)).toHaveLength(1)
+		expect(await lists(page)).toBe(1)
+	})
+
+	test("runs one refresh at a time, and one more afterwards for everything that came meanwhile", async ({ page }) => {
+		await ready(page, "g_trip")
+		const before = await events(page)
+		const refresh = await hold(page, "**/@me/conversations/refresh*")
+
+		await inbound(page, "g_trip", "One", { seen: "true" })
+		await expect.poll(() => refresh.seen.length).toBe(1)
+		for (const text of ["Two", "Three", "Four"]) {
+			await inbound(page, "g_trip", text, { seen: "true" })
+		}
+		await heard(page, before + 4)
+		await page.waitForTimeout(300)
+		expect(refresh.seen).toHaveLength(1)
+
+		refresh.release()
+		await expect(page.locator(".msg-text").last()).toHaveText("Four")
+		await expect.poll(async () => (await refreshes(page)).length).toBe(3)
+		await page.waitForTimeout(300)
+		expect(refresh.seen).toHaveLength(2)
+		expect(await refreshes(page)).toHaveLength(3)
+		await expect(page.locator(".msg")).toHaveCount(8)
 	})
 
 	test("leaves a half-typed reply and the focus in it alone", async ({ page }) => {
-		await open(page, "c_bob")
+		await ready(page, "g_trip")
 		const box = page.getByRole("textbox", { name: "Message" })
 		await box.click()
 		await box.pressSequentially("I was just about to say")
 
-		await inbound(page, "c_bob", "Hello again")
-		await tick(page, 5000)
+		await inbound(page, "g_trip", "Hello again", { seen: "true" })
 
 		await expect(page.locator(".msg-text").last()).toHaveText("Hello again")
 		await expect(box).toHaveValue("I was just about to say")
@@ -907,92 +1024,148 @@ test.describe("Live refresh", () => {
 		// And it still sends what was typed, to the same thread
 		await page.getByRole("button", { name: "Send" }).click()
 		await expect(page.locator(".msg-text").last()).toHaveText("I was just about to say")
-		expect((await log(page)).sends).toEqual([{ thread: "c_bob", text: "I was just about to say", spoiler: "" }])
+		expect((await log(page)).sends).toEqual([{ thread: "g_trip", text: "I was just about to say", spoiler: "" }])
 
-		// What was sent moved the cursor along, so the next check does not draw it a second time
-		const count = await page.locator(".msg").count()
-		await tick(page, 6100)
-		await expect.poll(async () => (await refreshes(page)).length).toBe(2)
-		await expect(page.locator(".msg")).toHaveCount(count)
+		// What was sent moved the cursor along, so the refresh its entry causes does not draw it a second time
+		await settled(page)
+		await expect(page.locator(".msg")).toHaveCount(6)
 	})
 
 	test("draws a message once when a send and a refresh both bring it", async ({ page }) => {
-		await open(page, "c_bob")
-		await inbound(page, "c_bob", "Crossed wires")
+		await ready(page, "g_trip")
+		const refresh = await hold(page, "**/@me/conversations/refresh*")
+		await inbound(page, "g_trip", "Crossed wires", { seen: "true" })
+		await expect.poll(() => refresh.seen.length).toBe(1)
 
-		// The refresh asks from before the send, as one already on its way when Send was pressed would
-		await page.evaluate(() => { window.__stale = document.getElementById("conv-poll").outerHTML })
+		// The refresh asked from before the send, as one already on its way when Send was pressed would
 		await page.getByRole("textbox", { name: "Message" }).fill("Mine too")
 		await page.getByRole("button", { name: "Send" }).click()
 		await expect(page.locator(".msg-text").last()).toHaveText("Mine too")
-		await page.evaluate(() => { document.getElementById("conv-poll").outerHTML = window.__stale })
+		refresh.release()
 
-		await tick(page, 6100)
-		await expect.poll(async () => (await refreshes(page)).length).toBe(1)
-		await expect(page.locator(".msg")).toHaveCount(7)
+		await settled(page)
+		await expect(page.locator(".msg")).toHaveCount(6)
 		await expect(page.locator(".msg-text").nth(-2)).toHaveText("Crossed wires")
 		await expect(page.locator(".msg-text").last()).toHaveText("Mine too")
-		expect(await page.locator("#messages > .msg").evaluateAll((items) => new Set(items.map((item) => item.id)).size)).toBe(7)
+		expect(await page.locator("#messages > .msg").evaluateAll((items) => new Set(items.map((item) => item.id)).size)).toBe(6)
 	})
 
-	test("keeps checking for new messages while a read is still on its way", async ({ page }) => {
-		await open(page, "c_bob")
+	test("keeps refreshing while a read is still on its way", async ({ page }) => {
+		await ready(page, "g_trip")
 		await page.request.post("/conversations/slow-read", { form: { on: "true" } })
 
 		// The first message is drawn and its read is sent, and the server sits on that read
-		await inbound(page, "c_bob", "First")
-		await tick(page, 5000)
+		await inbound(page, "g_trip", "First")
 		await expect(page.locator(".msg-text").last()).toHaveText("First")
-		await expect.poll(async () => (await log(page)).reads.length).toBe(2)
+		await expect.poll(async () => (await log(page)).reads.length).toBe(1)
 
-		// The next check comes due while the read is open.  It must go out at once and not wait behind the read,
-		// which takes three seconds to answer.
-		await inbound(page, "c_bob", "Second")
-		await tick(page, 6100)
+		// The next refresh must go out at once and not wait behind the read, which takes three seconds to answer
+		await inbound(page, "g_trip", "Second")
 		await expect(page.locator(".msg-text").last()).toHaveText("Second", { timeout: 1500 })
-		expect(await refreshes(page)).toHaveLength(2)
 	})
 
-	test("waits for an open edit instead of drawing over it, then catches up", async ({ page }) => {
-		await open(page, "c_bob")
-		const message = bubble(page, "m_b4")
+	test("waits for an open edit instead of drawing over it, then catches up once it is saved", async ({ page }) => {
+		await ready(page, "g_trip")
+		const message = bubble(page, "m_g4")
 		await message.locator(".msg-edit-toggle").click()
 		const editor = message.getByRole("textbox", { name: "Edit message" })
-		await editor.fill("Let me know what time works")
+		await editor.fill("Save me a seat by the window")
 
-		await inbound(page, "c_bob", "Seven?")
-		await tick(page, 30000)
-		expect(await refreshes(page)).toHaveLength(0)
-		await expect(editor).toHaveValue("Let me know what time works")
+		await inbound(page, "g_trip", "Seven?", { seen: "true" })
+		await heard(page, 2)
+		await page.waitForTimeout(300)
+		expect(await refreshes(page)).toHaveLength(1)
+		await expect(editor).toHaveValue("Save me a seat by the window")
 		await expect(page.locator(".msg-text").last()).not.toHaveText("Seven?")
 
 		await message.getByRole("button", { name: "Save" }).click()
-		await expect(message.locator(".msg-text")).toHaveText("Let me know what time works")
-		await tick(page, 6100)
+		await expect(message.locator(".msg-text")).toHaveText("Save me a seat by the window")
 		await expect(page.locator(".msg-text").last()).toHaveText("Seven?")
+	})
+
+	test("catches up when the editor is closed without saving", async ({ page }) => {
+		await ready(page, "g_trip")
+		const message = bubble(page, "m_g4")
+		await message.locator(".msg-edit-toggle").click()
+		await inbound(page, "g_trip", "Seven?", { seen: "true" })
+		await heard(page, 2)
+		await page.waitForTimeout(300)
+		await expect(page.locator(".msg-text").last()).not.toHaveText("Seven?")
+
+		await message.locator(".msg-edit-toggle").click()
+		await expect(message.locator(".msg-edit")).toHaveJSProperty("open", false)
+		await expect(page.locator(".msg-text").last()).toHaveText("Seven?")
+	})
+
+	test("waits for a send on its way, then draws what arrived meanwhile", async ({ page }) => {
+		await ready(page, "g_trip")
+		const before = await events(page)
+		let release
+		const gate = new Promise((resolve) => { release = resolve })
+		// The server takes the send at once, and the answer is held
+		await page.route("**/@me/conversations/send*", async (route) => {
+			const response = await route.fetch()
+			await gate
+			await route.fulfill({ response }).catch(() => {})
+		})
+
+		await page.getByRole("textbox", { name: "Message" }).fill("Mine")
+		await page.getByRole("button", { name: "Send" }).click()
+		await expect.poll(async () => (await log(page)).sends.length).toBe(1)
+		await expect(page.locator(".conv-reply")).toHaveClass(/htmx-request/)
+		await inbound(page, "g_trip", "Bob's answer", { seen: "true" })
+		await heard(page, before + 2)
+		await page.waitForTimeout(300)
+		expect(await refreshes(page)).toHaveLength(1)
+
+		release()
+		await expect(page.locator(".msg-text").last()).toHaveText("Bob's answer")
+		await expect(page.locator(".msg-text").nth(-2)).toHaveText("Mine")
+	})
+
+	test("holds the list while a row has focus, and redraws it when focus leaves", async ({ page }) => {
+		await open(page, "c_bob")
+		await live(page)
+		await settled(page)
+		const before = await lists(page)
+		const count = await events(page)
+		await page.locator(".conv-item").first().focus()
+
+		await inbound(page, "g_trip", "Moved to platform five", { seen: "true" })
+		await heard(page, count + 1)
+		await page.waitForTimeout(300)
+		expect(await lists(page)).toBe(before)
+		await expect(page.locator(".conv-item", { hasText: "Moved to platform five" })).toHaveCount(0)
+
+		await page.locator("#messages").focus()
+		await expect(page.locator(".conv-item", { hasText: "Moved to platform five" })).toHaveCount(1)
+		await expect(page.locator(".conv-item[aria-current=page]")).toHaveCount(1)
 	})
 
 	test("does not pull a reader who scrolled up back down, and follows one at the bottom", async ({ page }) => {
 		await page.setViewportSize({ width: 900, height: 360 })
 		await open(page, "c_bob")
+		await live(page)
+		await settled(page)
 		const messages = page.locator("#messages")
 		const position = () => messages.evaluate((list) => ({ top: list.scrollTop, gap: list.scrollHeight - list.scrollTop - list.clientHeight }))
 		expect((await position()).gap).toBeLessThan(2)
 
 		await inbound(page, "c_bob", "One more")
-		await tick(page, 5000)
 		await expect(page.locator(".msg-text").last()).toHaveText("One more")
 		await expect(page.locator(".msg").last()).toBeInViewport()
 
+		await settled(page)
 		await messages.evaluate((list) => { list.scrollTop = 0 })
 		await inbound(page, "c_bob", "And another")
-		await tick(page, 6100)
 		await expect(page.locator(".msg-text").last()).toHaveText("And another")
 		expect((await position()).top).toBeLessThan(5)
 	})
 
 	test("draws the whole log again when the page's last message is gone, and says nothing for a thread that is not theirs", async ({ page }) => {
 		await open(page, "c_bob")
+		await live(page)
+		await settled(page)
 		const state = await page.locator("#conv-poll").evaluate((element) => ({ cursor: element.dataset.cursor }))
 
 		const stale = await page.request.get(`/@me/conversations/refresh?thread=c_bob&cursor=${state.cursor}0&after=r_gone`)
@@ -1014,25 +1187,183 @@ test.describe("Live refresh", () => {
 		await page.locator("#conv-poll").evaluate((element) => { element.dataset.after = "r_gone" })
 		await page.locator("#msg-r_b5").evaluate((element) => { element.id = "msg-r_gone" })
 		await inbound(page, "c_bob", "Fresh start")
-		await tick(page, 5000)
 		await expect(page.locator(".msg-text").last()).toHaveText("Fresh start")
 		await expect(page.locator("#messages")).toHaveCount(1)
 		await expect(page.locator("#msg-r_gone")).toHaveCount(0)
 		await expect(page.locator("#messages > .msg")).toHaveCount(6)
 	})
 
-	test("redraws the list so another conversation's new message shows up, unless a row has focus", async ({ page }) => {
-		await open(page, "c_bob")
-		await inbound(page, "g_trip", "Moved to platform five")
-		await page.locator(".conv-item").first().focus()
-		await tick(page, 31000)
-		expect((await log(page)).lists).toBe(0)
-		await expect(page.locator(".conv-item", { hasText: "Moved to platform five" })).toHaveCount(0)
+	test.describe("after a failed refresh", () => {
 
-		await page.locator("#messages").focus()
-		await tick(page, 40000)
-		await expect(page.locator(".conv-item", { hasText: "Moved to platform five" })).toHaveCount(1)
-		await expect(page.locator(".conv-item[aria-current=page]")).toHaveCount(1)
+		// Fix the jitter at its middle so each wait is exactly the doubling, and note every wait the page sets
+		test.beforeEach(async ({ page }) => {
+			// The clock goes in first, so the page's note of each wait wraps the clock's setTimeout and not the real one
+			await page.clock.install()
+			await page.addInitScript(() => {
+				Math.random = () => 0.5
+				window.__waits = []
+				const set = window.setTimeout
+				window.setTimeout = function (callback, wait, ...rest) {
+					if (wait >= 1000) {
+						window.__waits.push(wait)
+					}
+					return set.call(this, callback, wait, ...rest)
+				}
+			})
+		})
+
+		const waits = (page) => page.evaluate(() => window.__waits)
+
+		test("waits 5 seconds and doubles to a cap of 5 minutes, heals without a new event, and starts over after a success", async ({ page }) => {
+			await ready(page, "g_trip")
+			await outage(page, true)
+			await inbound(page, "g_trip", "Back again", { seen: "true" })
+
+			// Step the clock one wait at a time and let each answer land before the next, so every wait is the one the
+			// page set after the failure before it: twice as long each time, then held at five minutes
+			const schedule = [5000, 10000, 20000, 40000, 80000, 160000, 300000, 300000]
+			await expect.poll(async () => (await refreshes(page)).length).toBe(2)
+			await expect.poll(async () => (await waits(page)).length).toBe(1)
+			for (const [count, wait] of schedule.entries()) {
+				await page.clock.runFor(wait)
+				await expect.poll(async () => (await refreshes(page)).length).toBe(count + 3)
+				await expect.poll(async () => (await waits(page)).length).toBe(count + 2)
+			}
+			expect(await waits(page)).toEqual([...schedule, 300000])
+
+			// Hiding and showing the tab does not cut a wait short
+			const failed = (await refreshes(page)).length
+			await show(page, true)
+			await show(page, false)
+			await page.waitForTimeout(200)
+			expect(await refreshes(page)).toHaveLength(failed)
+
+			// The server answers again, and the next wait runs out: it heals with no new event
+			await outage(page, false)
+			await page.clock.runFor(300000)
+			await expect(page.locator(".msg-text").last()).toHaveText("Back again")
+			const settledWaits = (await waits(page)).length
+			await page.clock.runFor(10 * 60 * 1000)
+			await page.waitForTimeout(200)
+			expect(await waits(page)).toHaveLength(settledWaits)
+
+			// One success and the next failure waits 5 seconds again
+			await outage(page, true)
+			await inbound(page, "g_trip", "Again", { seen: "true" })
+			await expect.poll(async () => (await waits(page)).at(-1)).toBe(5000)
+		})
+
+		test("a new event retries at once, without waiting out the wait", async ({ page }) => {
+			await ready(page, "g_trip")
+			await outage(page, true)
+			await inbound(page, "g_trip", "First", { seen: "true" })
+			await expect.poll(async () => (await waits(page)).length).toBe(1)
+
+			await outage(page, false)
+			await inbound(page, "g_trip", "Second", { seen: "true" })
+			await expect(page.locator(".msg-text").last()).toHaveText("Second")
+			await expect(page.locator(".msg-text").nth(-2)).toHaveText("First")
+		})
+
+		test("a failed list heals the same way", async ({ page }) => {
+			await ready(page)
+			const refused = []
+			await page.route("**/@me/conversations/list*", async (route) => {
+				if (refused.length < 2) {
+					refused.push(1)
+					await route.fulfill({ status: 500, body: "down" })
+				} else {
+					await route.continue()
+				}
+			})
+
+			await inbound(page, "g_trip", "Moved to platform five", { seen: "true" })
+			await expect.poll(() => refused.length).toBe(1)
+			await expect.poll(async () => (await waits(page)).at(-1)).toBe(5000)
+			await page.clock.runFor(5000)
+			await expect.poll(() => refused.length).toBe(2)
+			await expect.poll(async () => (await waits(page)).at(-1)).toBe(10000)
+			await page.clock.runFor(10000)
+			await expect(page.locator(".conv-item", { hasText: "Moved to platform five" })).toHaveCount(1)
+		})
+	})
+
+	test("falls back to the SSE route's nudges on an Emissary without the stream", async ({ page }) => {
+		await page.request.post("/conversations/legacy", { form: { on: "true" } })
+		await open(page, "g_trip")
+		await expect.poll(async () => (await log(page)).stream.legacyLive, { timeout: 10000 }).toBe(1)
+		// Opening the older route is the catch-up, as the stream's first read is
+		await expect.poll(() => lists(page)).toBe(1)
+		await expect.poll(async () => (await refreshes(page)).length).toBe(1)
+
+		await inbound(page, "g_trip", "Over the old route", { seen: "true" })
+		await expect(page.locator(".msg-text").last()).toHaveText("Over the old route")
+		await expect.poll(() => lists(page)).toBe(2)
+		expect((await log(page)).stream.live).toBe(0)
+	})
+
+	test("draws a message that arrived between the page being drawn and the stream connecting", async ({ page }) => {
+		const stream = await hold(page, "**/@me/streams/conversations*")
+		await open(page, "g_trip")
+		await expect.poll(() => stream.seen.length).toBe(1)
+
+		await inbound(page, "g_trip", "In the gap", { seen: "true" })
+		await expect(page.locator(".msg-text").last()).not.toHaveText("In the gap")
+
+		stream.release()
+		await expect(page.locator(".msg-text").last()).toHaveText("In the gap")
+	})
+
+	test("closes the stream when the view is swapped out of the page, and keeps one when it is drawn again", async ({ page }) => {
+		await ready(page, "g_trip")
+
+		// Drawn again by a swap: the old view's stream ends and the new view's begins, one stream throughout
+		await page.evaluate(() => htmx.ajax("GET", "/@me/conversations?thread=c_poll", { target: "main", select: ".conversations", swap: "innerHTML" }))
+		await expect(page.locator("#conv-poll")).toHaveAttribute("data-thread", "c_poll")
+		await live(page)
+		await settled(page)
+		await inbound(page, "c_poll", "Still following", { seen: "true" })
+		await expect(page.locator(".msg-text").last()).toHaveText("Still following")
+		expect(await page.evaluate(() => Object.keys(window.qwertyStreams.connections))).toEqual(["/@me/streams/conversations"])
+
+		// Taken away for good: the next event ends the stream
+		await page.evaluate(() => document.querySelector(".conversations").remove())
+		await inbound(page, "c_poll", "Nobody is looking", { seen: "true" })
+		await live(page, 0)
+		expect(await page.evaluate(() => Object.keys(window.qwertyStreams.connections))).toEqual([])
+	})
+
+	test("lets go of the stream when the tab is shown again on another page, with no event", async ({ page }) => {
+		await ready(page, "g_trip")
+		await settled(page)
+		await page.evaluate(() => document.querySelector(".conversations").remove())
+		await show(page, true)
+		await show(page, false)
+		await live(page, 0)
+		expect(await page.evaluate(() => Object.keys(window.qwertyStreams.connections))).toEqual([])
+	})
+
+	test("names a fixed stream and the signed-in account, whatever the address says", async ({ page }) => {
+		await page.goto(`/@me/conversations?thread=g_trip%22%20data-qwerty-stream%3D%22%2F%40evil%2Fstreams%2Fx&owner=someone-else`)
+		const element = page.locator("[data-qwerty-stream]")
+		await expect(element).toHaveCount(1)
+		await expect(element).toHaveAttribute("data-qwerty-stream", "/@me/streams/conversations")
+		await expect(element).toHaveAttribute("data-qwerty-stream-owner", userID)
+		await expect(element).toHaveAttribute("data-qwerty-stream-event", "qwerty:conversations")
+		await expect(element).toHaveAttribute("data-qwerty-stream-resume", "false")
+		await expect(element).toHaveAttribute("data-qwerty-stream-catchup", "true")
+		await expect(element).toHaveAttribute("data-qwerty-stream-fallback", "/@me/sse/notifications")
+	})
+
+	test("never lets a stream entry carry message text", async ({ page }) => {
+		await ready(page, "g_trip")
+		await inbound(page, "g_trip", "A secret <b>text</b>", { seen: "true" })
+		await expect(page.locator(".msg-text").last()).toHaveText("A secret <b>text</b>")
+		const read = await page.request.get("/@me/streams/conversations?offset=-1")
+		expect(await read.text()).not.toContain("secret")
+		for (const entry of await read.json()) {
+			expect(Object.keys(entry).sort()).toEqual(["createDate", "seq"])
+		}
 	})
 })
 
@@ -1081,14 +1412,24 @@ test.describe("Phone layout against the theme's menu button", () => {
 	test("is the window's height without dvh, and the visible height while the keyboard is up", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 700 })
 
-		// A browser that does not know dvh drops that line and keeps the vh one before it
-		await page.route("**/qwerty-conversations/stylesheet", async (route) => {
+		// A browser that does not know dvh drops every declaration that uses it and keeps the vh one before it.  server.mjs
+		// bundles every stylesheet into /css, so that is the address to rewrite.
+		let dropped = 0
+		await page.route("**/css", async (route) => {
 			const response = await route.fetch()
-			await route.fulfill({ response, body: (await response.text()).replaceAll("dvh", "dvhx") })
+			const css = await response.text()
+			const body = css.replace(/^[^\S\n]*[\w-]+:[^;\n]*dvh\b[^;\n]*;\n/gm, () => { dropped++; return "" })
+			await route.fulfill({ response, body })
 		})
 		await open(page, "c_bob")
+		expect(dropped).toBeGreaterThan(0)
+		expect(await page.evaluate(() => [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).some((rule) => rule.cssText.includes("dvh")))).toBe(false)
+
+		// The theme's <main> is a flex box as tall as the window and would stretch the view to it whatever the view says,
+		// so stop it: the height has to come from the view's own 100vh
+		await page.evaluate(() => { document.querySelector("main").style.alignItems = "flex-start" })
 		expect((await page.locator(".conversations").boundingBox()).height).toBe(700)
-		await page.unroute("**/qwerty-conversations/stylesheet")
+		await page.unroute("**/css")
 
 		// The keyboard leaves the window's height alone and shrinks only the visual viewport, as iOS Safari does
 		await page.addInitScript(() => {

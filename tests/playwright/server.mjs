@@ -923,15 +923,21 @@ const routes = {
  *
  * The notification stream as Emissary's /@me/streams/notifications serves it: catch-up reads and SSE, offsets of
  * 20 digits, 410 for an offset that retention dropped, and the older /@me/sse/notifications route for the
- * fallback. Each test names its own stream in a cookie, so tests running at once never share one.
+ * fallback. Each test names its own stream in a cookie, so tests running at once never share one.  The
+ * conversation stream (conversations.mjs) is served by the same serveStream, with entries of its own.
  ******************************************/
 
 const streamStates = new Map()
 
+// newStreamState is a stream with nothing in it
+function newStreamState() {
+	return { seq: 0, entries: [], retain: 0, legacy: false, deny: false, failReads: 0, redirect: false, lifetime: 55000, live: new Set(), legacyLive: new Set(), badge: 0, redraws: 0, reads: [] }
+}
+
 // streamState returns the test's stream, made on first use
 function streamState(id) {
 	if (!streamStates.has(id)) {
-		streamStates.set(id, { seq: 0, entries: [], retain: 0, legacy: false, deny: false, lifetime: 55000, live: new Set(), legacyLive: new Set(), badge: 0, redraws: 0, reads: [] })
+		streamStates.set(id, newStreamState())
 	}
 	return streamStates.get(id)
 }
@@ -949,11 +955,14 @@ function streamBatch(state, after) {
 	return JSON.stringify(state.entries.filter((entry) => entry.seq > after))
 }
 
-// streamAppend adds entries and sends them to every live reader
-function streamAppend(state, count) {
+// notificationEntry is an entry of the notification stream
+const notificationEntry = (seq) => ({ seq, notificationId: seq.toString(16).padStart(24, "0"), type: "REPLY" })
+
+// streamAppend adds entries (as `entry` makes them from their sequence number) and sends them to every live reader
+function streamAppend(state, count, entry = notificationEntry) {
 	for (let index = 0; index < count; index++) {
 		state.seq++
-		state.entries.push({ seq: state.seq, notificationId: state.seq.toString(16).padStart(24, "0"), type: "REPLY" })
+		state.entries.push(entry(state.seq))
 	}
 	if (state.retain > 0) {
 		state.entries = state.entries.slice(-state.retain)
@@ -979,9 +988,12 @@ function streamRoute(request, response, path, query) {
 		streamState(id)
 		// ?owner= stands in for the signed-in account, which Emissary writes into data-qwerty-stream-owner
 		const owner = (query.get("owner") || "account-a").replace(/[^a-z0-9-]/gi, "")
+		// ?catchup=1 asks for the event once on connecting, as the conversation page does
+		const catchup = query.get("catchup") == "1" ? ` data-qwerty-stream-catchup="true"` : ""
 		const markup = read(join(qwerty, "qwerty-theme/navigation-desktop.html"))
 			.match(/<div data-qwerty-stream[\s\S]*?<\/script>/)[0]
 			.replace("{{.AuthenticatedID.Hex}}", owner)
+			.replace(`data-qwerty-stream-event="qwerty:notifications"`, `data-qwerty-stream-event="qwerty:notifications"${catchup}`)
 		response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store", "Set-Cookie": `stream=${id}; Path=/` })
 		response.end(page(`<span id="nav-notifications-badge" data-count="0"></span>${markup}`))
 		return true
@@ -1023,6 +1035,11 @@ function streamRoute(request, response, path, query) {
 		if (query.has("deny")) state.deny = query.get("deny") == "1"
 		if (query.has("retain")) state.retain = Number(query.get("retain"))
 		if (query.has("lifetime")) state.lifetime = Number(query.get("lifetime"))
+		if (query.has("redirect")) state.redirect = query.get("redirect") == "1"
+		// ?failreads=N answers the next N plain reads with a 500, as a server that is briefly down does
+		// ?dropLegacy=1 ends the older route's open connections, and the browser reconnects them by itself
+		if (query.get("dropLegacy") == "1") for (const live of state.legacyLive) live.end()
+		if (query.has("failreads")) state.failReads = Number(query.get("failreads"))
 		response.writeHead(204)
 		response.end()
 		return true
@@ -1046,11 +1063,7 @@ function streamRoute(request, response, path, query) {
 
 	// The older Emissary's plain SSE route
 	if (path == "/@me/sse/notifications") {
-		const state = streamState(streamID(request))
-		response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" })
-		response.write(": open\n\n")
-		state.legacyLive.add(response)
-		request.on("close", () => state.legacyLive.delete(response))
+		serveLegacyStream(streamState(streamID(request)), request, response)
 		return true
 	}
 
@@ -1061,6 +1074,28 @@ function streamRoute(request, response, path, query) {
 	}
 
 	const state = streamState(streamID(request))
+
+	// An expired session: Emissary's error handler redirects to the sign-in page, which fetch follows to a page that is no stream
+	if (state.redirect) {
+		response.writeHead(303, { Location: `/signin?next=${encodeURIComponent(request.url)}`, "Cache-Control": "no-store" })
+		response.end()
+		return true
+	}
+
+	serveStream(state, request, response, query)
+	return true
+}
+
+// serveLegacyStream is the older Emissary's plain SSE route: one "data:" nudge per append
+function serveLegacyStream(state, request, response) {
+	response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" })
+	response.write(": open\n\n")
+	state.legacyLive.add(response)
+	request.on("close", () => state.legacyLive.delete(response))
+}
+
+// serveStream answers one read of a stream as Emissary's stream routes do: JSON from an offset, or SSE with live=sse
+function serveStream(state, request, response, query) {
 	const offset = query.get("offset") || "-1"
 	const live = query.get("live") || ""
 	state.reads.push(`offset=${offset}${live ? "&live=" + live : ""}`)
@@ -1069,14 +1104,21 @@ function streamRoute(request, response, path, query) {
 	if (state.deny) {
 		response.writeHead(401, { "Cache-Control": "no-store" })
 		response.end()
-		return true
+		return
+	}
+
+	if (state.failReads > 0 && live != "sse") {
+		state.failReads--
+		response.writeHead(500, { "Cache-Control": "no-store" })
+		response.end("unavailable")
+		return
 	}
 
 	// An Emissary without the stream
 	if (state.legacy) {
 		response.writeHead(404)
 		response.end("not found")
-		return true
+		return
 	}
 
 	let after = 0
@@ -1088,7 +1130,7 @@ function streamRoute(request, response, path, query) {
 	} else if (offset != "-1") {
 		response.writeHead(400)
 		response.end("bad offset")
-		return true
+		return
 	}
 
 	const earliest = state.entries.length > 0 ? state.entries[0].seq : 0
@@ -1096,7 +1138,7 @@ function streamRoute(request, response, path, query) {
 	if (after > state.seq || (earliest > 0 && after + 1 < earliest)) {
 		response.writeHead(410, { "Cache-Control": "no-store" })
 		response.end("gone")
-		return true
+		return
 	}
 
 	if (live == "sse") {
@@ -1113,12 +1155,11 @@ function streamRoute(request, response, path, query) {
 			clearTimeout(timer)
 			state.live.delete(reader)
 		})
-		return true
+		return
 	}
 
 	response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Stream-Next-Offset": formatOffset(state.seq), "Stream-Up-To-Date": "true" })
 	response.end(offset == "now" ? "[]" : streamBatch(state, after))
-	return true
 }
 
 /******************************************
@@ -1200,7 +1241,7 @@ async function pollRoute(request, response, path) {
 	return false
 }
 
-const conversationsRoute = conversations({ page, render: (state) => renderResponses("", state), formData })
+const conversationsRoute = conversations({ page, render: (state) => renderResponses("", state), formData, stream: { newState: newStreamState, append: streamAppend, serve: serveStream, serveLegacy: serveLegacyStream } })
 
 createServer(async (request, response) => {
 	const url = new URL(request.url, "http://x")

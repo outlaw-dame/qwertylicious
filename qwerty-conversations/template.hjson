@@ -2,7 +2,9 @@
 	// The web conversation view: the signed-in User's direct and group messages, a list beside one open thread.
 	// Emissary builds /@me/conversations from whichever Template has role user-conversations (and model Conversations),
 	// so this ID differs from the "user-conversations" an MLS app may ship, which still wins if it is installed.
-	// Needs an Emissary that has Conversations.Threads, Conversations.Thread, Conversations.ThreadChange and the four conversation steps (see AGENTS.md).
+	// Needs an Emissary that has Conversations.Threads, Conversations.Thread, Conversations.ThreadChange, Conversations.UserID and the four conversation steps (see AGENTS.md).
+	// The page refreshes on Emissary's conversation stream (/@me/streams/conversations) when it has one, and on the older
+	// /@me/sse/notifications nudges when it does not, so the stream is optional.  ThreadChange is still required: the refresh step asks it.
 	templateId: qwerty-conversations
 	templateRole: user-conversations
 	category: Special
@@ -44,7 +46,7 @@
 			]
 		}
 
-		// What is new in the open thread since the page's ?cursor= and ?after=, polled by the page while it is in view
+		// What is new in the open thread since the page's ?cursor= and ?after=, drawn when the conversation stream fires (or the SSE fallback nudges) and the tab is in view
 		refresh: {
 			roles: ["self"]
 			steps: [
@@ -53,7 +55,7 @@
 			]
 		}
 
-		// The conversation list drawn again, polled by the page while it is in view
+		// The conversation list drawn again, on the same event
 		list: {
 			roles: ["self"]
 			steps: [

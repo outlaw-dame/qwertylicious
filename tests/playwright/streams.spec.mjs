@@ -1,7 +1,9 @@
 // The streams bundle (qwerty-theme/streams) follows the durable notification stream for the Notifications badge
 // in navigation-desktop.html: live entries refresh the badge, a page that missed entries catches up once from its
 // saved offset, an offset that retention dropped starts over, the server's periodic reconnect never replays, and
-// an Emissary without the stream falls back to its SSE route. server.mjs serves the stream as Emissary does.
+// an Emissary without the stream falls back to its SSE route, a page can ask for one event on connecting
+// (catchup), close its stream (disconnect), and a redirected read (an expired session) stops it. server.mjs
+// serves the stream as Emissary does.
 import { test, expect } from "@playwright/test"
 
 // newStream names a stream that only this test uses
@@ -18,6 +20,16 @@ async function stats(request, id) {
 function badge(page) {
 	return page.locator("#nav-notifications-badge")
 }
+
+// events counts the event the page fires, from before any script runs
+test.beforeEach(async ({ context }) => {
+	await context.addInitScript(() => {
+		window.__events = 0
+		window.addEventListener("qwerty:notifications", () => { window.__events++ })
+	})
+})
+
+const events = (page) => page.evaluate(() => window.__events)
 
 // connected waits until the page follows the stream live
 async function connected(request, id, count = 1) {
@@ -143,4 +155,170 @@ test("a second account on the same browser does not resume from the first accoun
 	expect(reads[0]).toContain("offset=now")
 	expect(reads.join(" ")).not.toContain("offset=00000000000000000003")
 	await expect(badge(two)).toHaveAttribute("data-count", "0")
+})
+
+test("without catchup, a connection with nothing missed fires nothing", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await page.goto(`/streams?id=${id}`)
+	await connected(request, id)
+	await page.waitForTimeout(300)
+	expect(await events(page)).toBe(0)
+})
+
+test("catchup fires the event once when the stream first connects, and not again on reconnects", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	// The server ends each live connection after 300ms, so the page reconnects several times
+	await request.get(`/streams/config?id=${id}&lifetime=300`)
+
+	await page.goto(`/streams?id=${id}&catchup=1`)
+	await connected(request, id)
+	await expect.poll(() => events(page)).toBe(1)
+
+	await expect.poll(async () => (await stats(request, id)).reads.filter((read) => read.endsWith("&live=sse")).length, { timeout: 10000 }).toBeGreaterThanOrEqual(4)
+	expect(await events(page)).toBe(1)
+
+	// Entries still arrive as events
+	await request.get(`/streams/append?id=${id}&count=1`)
+	await expect.poll(() => events(page)).toBe(2)
+})
+
+test("catchup does not fire twice when missed entries already fired the event", async ({ context, request }, testInfo) => {
+	const id = newStream(testInfo)
+
+	const first = await context.newPage()
+	await first.goto(`/streams?id=${id}&catchup=1`)
+	await connected(request, id)
+	// Its own catch-up refreshed the badge once (the server counts every refresh)
+	await expect(badge(first)).toHaveAttribute("data-count", "1")
+	await first.close()
+	await connected(request, id, 0)
+	await request.get(`/streams/append?id=${id}&count=2`)
+
+	const second = await context.newPage()
+	await second.goto(`/streams?id=${id}&catchup=1`)
+	// One refresh for the two missed entries, and no second one from the catch-up
+	await expect(badge(second)).toHaveAttribute("data-count", "2")
+	await connected(request, id)
+	await second.waitForTimeout(300)
+	await expect(badge(second)).toHaveAttribute("data-count", "2")
+	expect(await second.evaluate(() => window.__events)).toBe(1)
+})
+
+test("disconnect closes the stream, and connecting again opens a new one that catches up", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await page.goto(`/streams?id=${id}&catchup=1`)
+	await connected(request, id)
+	await expect.poll(() => events(page)).toBe(1)
+
+	await page.evaluate(() => window.qwertyStreams.disconnect("/@me/streams/notifications"))
+	await connected(request, id, 0)
+	expect(await page.evaluate(() => Object.keys(window.qwertyStreams.connections))).toEqual([])
+
+	// Nothing listens now
+	await request.get(`/streams/append?id=${id}&count=1`)
+	await page.waitForTimeout(300)
+	expect(await events(page)).toBe(1)
+
+	await page.evaluate(() => window.qwertyStreams.connect(document))
+	await connected(request, id)
+	await expect.poll(() => events(page)).toBe(2)
+})
+
+test("disconnect while the first read is still on its way leaves nothing open", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	let release
+	const gate = new Promise((resolve) => { release = resolve })
+	await page.route("**/@me/streams/notifications*", async (route) => {
+		await gate
+		await route.continue().catch(() => {})
+	})
+
+	await page.goto(`/streams?id=${id}&catchup=1`)
+	await page.evaluate(() => window.qwertyStreams.disconnect("/@me/streams/notifications"))
+	release()
+
+	await page.waitForTimeout(500)
+	expect((await stats(request, id)).live).toBe(0)
+	expect(await events(page)).toBe(0)
+})
+
+test("a redirected first read stops the stream for good, with no retries", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await request.get(`/streams/config?id=${id}&redirect=1`)
+	await page.clock.install()
+
+	const asked = []
+	page.on("request", (message) => { if (new URL(message.url()).pathname == "/@me/streams/notifications") asked.push(message.url()) })
+	await page.goto(`/streams?id=${id}&catchup=1`)
+	await expect.poll(() => asked.length).toBe(1)
+
+	// A page that failed to read the sign-in page as JSON would retry after 0.5 to 1 second, and again, backing off
+	await page.clock.runFor(120000)
+	await page.waitForTimeout(300)
+	expect(asked).toHaveLength(1)
+	expect((await stats(request, id)).live).toBe(0)
+	expect(await events(page)).toBe(0)
+})
+
+test("a first read that fails is retried with the same catch-up and saved offset", async ({ context, request }, testInfo) => {
+	const id = newStream(testInfo)
+
+	// A first visit saves an offset, then goes away while three entries arrive
+	const first = await context.newPage()
+	await first.goto(`/streams?id=${id}`)
+	await connected(request, id)
+	await first.close()
+	await connected(request, id, 0)
+	await request.get(`/streams/append?id=${id}&count=3`)
+
+	// The next page's first read fails once. Its retry (0.5 to 1 second later) must still read from the saved offset
+	await request.get(`/streams/config?id=${id}&failreads=1`)
+	const second = await context.newPage()
+	await second.goto(`/streams?id=${id}&catchup=1`)
+	await connected(request, id)
+	await expect(badge(second)).toHaveAttribute("data-count", "1")
+	const reads = (await stats(request, id)).reads.filter((read) => !read.endsWith("&live=sse"))
+	expect(reads.slice(-2)).toEqual(["offset=00000000000000000000", "offset=00000000000000000000"])
+	expect(await events(second)).toBe(1)
+})
+
+test("a first read that fails still gets its catch-up when the retry works", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await request.get(`/streams/config?id=${id}&failreads=1`)
+
+	await page.goto(`/streams?id=${id}&catchup=1`)
+	await connected(request, id)
+	await expect.poll(() => events(page)).toBe(1)
+})
+
+test("a fallback connection that reopens fires the catch-up again", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await request.get(`/streams/config?id=${id}&legacy=1`)
+
+	await page.goto(`/streams?id=${id}&catchup=1`)
+	await expect.poll(async () => (await stats(request, id)).legacyLive, { timeout: 10000 }).toBe(1)
+	await expect.poll(() => events(page)).toBe(1)
+
+	// The server drops the connection and the browser reconnects it on its own
+	await request.get(`/streams/config?id=${id}&dropLegacy=1`)
+	await expect.poll(() => events(page), { timeout: 15000 }).toBe(2)
+})
+
+test("a disconnect during a read that finds no stream opens no fallback", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await request.get(`/streams/config?id=${id}&legacy=1`)
+	let release
+	const gate = new Promise((resolve) => { release = resolve })
+	await page.route("**/@me/streams/notifications*", async (route) => {
+		await gate
+		await route.continue().catch(() => {})
+	})
+
+	await page.goto(`/streams?id=${id}&catchup=1`)
+	await page.evaluate(() => window.qwertyStreams.disconnect("/@me/streams/notifications"))
+	release()
+
+	await page.waitForTimeout(500)
+	expect((await stats(request, id)).legacyLive).toBe(0)
+	expect(await events(page)).toBe(0)
 })

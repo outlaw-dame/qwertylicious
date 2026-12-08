@@ -27,30 +27,60 @@
 	<span id="conv-live-list" hidden hx-push-url="false"></span>
 	<span id="conv-live-read" hidden hx-push-url="false"></span>
 
+	{{- /* The User's own conversation stream (see "The conversation view" in AGENTS.md).  It carries no message text, only a
+	       sequence number, and fires qwerty:conversations on the window.  resume="false" because a page load never replays
+	       old entries, and catchup="true" because a message that came between drawing this page and connecting is not
+	       in it.  An Emissary without the stream answers 404 and the older SSE route nudges the page instead. */ -}}
+	<div hidden
+		data-qwerty-stream="/@me/streams/conversations"
+		data-qwerty-stream-owner="{{.UserID}}"
+		data-qwerty-stream-resume="false"
+		data-qwerty-stream-catchup="true"
+		data-qwerty-stream-event="qwerty:conversations"
+		data-qwerty-stream-fallback="/@me/sse/notifications"></div>
+	<script src="/.themes/qwerty-theme/streams" defer></script>
+
 	<script>
 		/*
-			Keeps the page current without a reload.  The open thread asks every few seconds whether anything newer
-			arrived and appends it, and the list is drawn again less often.  A check waits while the tab is hidden
-			and runs at once when it is shown again, and after a failed request the wait doubles (up to five minutes)
-			until one succeeds.  New messages are only appended, never drawn over what is there, so an open edit survives a
-			send or a refresh; the one case that draws the whole log again (the page is far behind) waits for an open edit
-			to close.  The reply box is never part of what is swapped, so a half-typed reply stays.
+			Keeps the page current without a reload.  The conversation stream fires one event on the window when anything
+			in the User's conversations changed, and the page then refreshes the open thread and the list.  One event
+			covers everything missed while the tab slept, so a refresh is one request however many messages came, and
+			nothing runs on a timer.  Only a refresh that failed is retried on one: the wait doubles from 5 seconds to
+			5 minutes with some jitter, resets on a success, and a new event retries at once.  A refresh that is wanted
+			while another is running waits for it and then runs once more.
+			New messages are only appended, never drawn over what is there.  While an edit is open the thread refresh
+			waits and draws nothing (a send still adds its own message beside the open edit), and it runs as soon as the
+			edit is saved or closed.  A send on its way, a hidden tab, and (for the list) a focused row hold a refresh the
+			same way; a hidden tab holds the thread so nothing is marked read that nobody could see.  The reply box is
+			never part of what is swapped, so a half-typed reply stays.  The far-behind case, where the page's last
+			message is gone, draws the whole log again, and also waits for an open edit.
 		*/
 		(() => {
-			// A page swap that draws this view again starts a fresh refresh, so end the one before it
+			// A page swap that draws this view again starts afresh, so end the one before it.  `view` lasts as long as
+			// this view is on the page.  `stop` is the refreshing and the stream, which also end when the session does,
+			// while the checks on what a request answers go on, so a send after that is still caught.
 			window.convLive?.abort()
+			const view = new AbortController()
+			window.convLive = view
 			const stop = new AbortController()
-			window.convLive = stop
+			view.signal.addEventListener("abort", () => stop.abort())
 			const root = document.querySelector(".conversations")
+			const stream = root.querySelector("[data-qwerty-stream]")
 			// Each kind of request has an element of its own: htmx drops a request from an element that already has one
 			// in flight, and a dropped request would look like a success
 			const threadSource = document.getElementById("conv-live-thread")
 			const listSource = document.getElementById("conv-live-list")
 			const readSource = document.getElementById("conv-live-read")
+			const shortest = 5000
 			const longest = 5 * 60 * 1000
 
+			// The view was drawn again, or signed out: the stream is closed with it.  The view that replaced this one
+			// connects its own, which is what connect() is for here when the stream script has already run its pass.
+			stop.signal.addEventListener("abort", () => window.qwertyStreams?.disconnect(stream.dataset.qwertyStream))
+			window.qwertyStreams?.connect(root)
+
 			// htmx.ajax only rejects when the request never got an answer.  A 4xx or 5xx is answered, so watch for it
-			// and fail the check, which is what makes the wait grow.
+			// and fail the refresh, which is what makes the wait grow.
 			function ask(source, verb, path, options) {
 				let refused = false
 				const note = () => { refused = true }
@@ -60,49 +90,65 @@
 					.then(() => { if (refused) { throw new Error(path.split("?")[0] + " was refused") } })
 			}
 
-			// Runs check every `base` milliseconds while the tab is visible.  A tab that is shown again is checked at once
-			// if a check came due while it was hidden; one still backing off waits out the rest of its wait.
-			function every(base, check) {
+			// A refresh of one kind.  want() asks for one; it runs when nothing holds it, once however many were asked
+			// for meanwhile, and a failure is retried after a wait that doubles.  run() is what a blocker calls when it
+			// clears; it does not cut a failed refresh's wait short, but a new event (want) does.
+			function refresh(work, held) {
+				let wanted = false
+				let running = false
+				let waiting = false
 				let failures = 0
 				let timer = 0
-				let running = false
-				let due = Date.now() + base
 
 				async function run() {
-					clearTimeout(timer)
-					// The view was swapped out of the page, so this refresh is over
+					// The view was swapped out of the page, so this refresh is over.  This is checked before anything is
+					// wanted, so a tab that comes back to another page lets go of the stream too.
 					if (!root.isConnected) {
-						stop.abort()
-					}
-					if (stop.signal.aborted || running || document.hidden) {
+						view.abort()
 						return
 					}
-					if (Date.now() < due) {
-						timer = setTimeout(run, due - Date.now())
+					if (!wanted || running || waiting || stop.signal.aborted || document.hidden || held()) {
 						return
 					}
+					wanted = false
 					running = true
+					let failed = false
 					try {
-						await check()
+						await work()
 						failures = 0
 					} catch {
+						failed = true
 						failures++
 					}
 					running = false
-					due = Date.now() + Math.min(base * 2 ** failures, longest) * (0.8 + Math.random() * 0.4)
+					if (failed && !wanted && !stop.signal.aborted) {
+						wanted = true
+						waiting = true
+						timer = setTimeout(() => {
+							waiting = false
+							run()
+						}, Math.min(shortest * 2 ** (failures - 1), longest) * (0.8 + Math.random() * 0.4))
+						return
+					}
 					run()
 				}
 
-				document.addEventListener("visibilitychange", run, { signal: stop.signal })
 				stop.signal.addEventListener("abort", () => clearTimeout(timer))
-				run()
+				return {
+					run,
+					want() {
+						clearTimeout(timer)
+						wanted = true
+						waiting = false
+						return run()
+					},
+				}
 			}
 
 			async function thread() {
 				const state = document.getElementById("conv-poll")
 				const log = document.getElementById("messages")
-				// A send on its way answers with the new message itself, so wait for it rather than race it
-				if (!state || !log || log.querySelector(".msg-edit[open]") || root.querySelector(".conv-reply.htmx-request")) {
+				if (!state || !log) {
 					return
 				}
 				const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80
@@ -122,13 +168,38 @@
 
 			async function list() {
 				const pane = root.querySelector(".conv-list-pane")
-				// A row being tabbed to or tapped would be pulled out from under the reader
-				if (!pane || pane.contains(document.activeElement)) {
+				if (!pane) {
 					return
 				}
 				const query = new URLSearchParams({ thread: new URLSearchParams(location.search).get("thread") ?? "" })
 				await ask(listSource, "GET", "/@me/conversations/list?" + query, { target: pane, swap: "innerHTML" })
 			}
+
+			// An open edit or a send on its way would be disturbed by new messages; a row being tabbed to or tapped
+			// would be pulled out from under the reader
+			const threads = refresh(thread, () => root.querySelector("#messages .msg-edit[open], .conv-reply.htmx-request") !== null)
+			const lists = refresh(list, () => root.querySelector(".conv-list-pane")?.contains(document.activeElement) ?? false)
+
+			// One event covers everything that happened since the last one
+			window.addEventListener(stream.dataset.qwertyStreamEvent, () => {
+				threads.want()
+				lists.want()
+			}, { signal: stop.signal })
+
+			// What a blocker was holding runs when it clears: a tab shown again, an edit saved or closed (the editor is
+			// a <details>, whose toggle does not bubble), a send answered, focus leaving the list
+			document.addEventListener("visibilitychange", () => { threads.run(); lists.run() }, { signal: stop.signal })
+			document.addEventListener("toggle", (event) => { if (event.target.matches?.(".msg-edit")) { threads.run() } }, { capture: true, signal: stop.signal })
+			document.body.addEventListener("htmx:afterRequest", (event) => {
+				if (event.detail.pathInfo?.requestPath?.startsWith("/@me/conversations/send")) {
+					threads.run()
+				}
+			}, { signal: stop.signal })
+			root.addEventListener("focusout", (event) => {
+				if (event.target.closest?.(".conv-list-pane")) {
+					setTimeout(lists.run)
+				}
+			}, { signal: stop.signal })
 
 			// A send and a refresh that cross can both bring the same message.  A refresh draws the thread in the
 			// server's order, so its copy wins; otherwise the copy already on the page does.
@@ -203,18 +274,23 @@
 				}
 				if (path.startsWith("/@me/conversations/edit")) {
 					refocusEdit(path)
+					threads.run()
 				}
-			}, { signal: stop.signal })
+			}, { signal: view.signal })
 
-			// A signed-out session answers a request with a redirect to the sign-in page, which the browser follows and
-			// htmx would draw into the log or the list as if it were ours.  Draw nothing, stop asking, and say so.
+			// A signed-out session answers a request with a redirect to the sign-in page (Emissary sends a 303 to
+			// /signin?next=...), which the browser follows and htmx would draw into the log or the list as if it were
+			// ours.  The answer is checked against the whole address that was asked for, not just its path, so a redirect
+			// back to the same path with another query is caught too.  Draw nothing, stop asking, and say so.
 			document.body.addEventListener("htmx:beforeSwap", (event) => {
 				const { xhr, pathInfo } = event.detail
-				const asked = pathInfo?.requestPath
+				const asked = pathInfo?.finalRequestPath ?? pathInfo?.requestPath
 				if (!xhr?.responseURL || !asked?.startsWith("/@me/conversations")) {
 					return
 				}
-				if (new URL(xhr.responseURL, location.href).pathname === new URL(asked, location.href).pathname) {
+				const wanted = new URL(asked, location.href)
+				const got = new URL(xhr.responseURL, location.href)
+				if (got.origin === wanted.origin && got.pathname === wanted.pathname && got.search === wanted.search) {
 					return
 				}
 				event.detail.shouldSwap = false
@@ -223,7 +299,7 @@
 				if (alert) {
 					alert.textContent = "You have been signed out. Reload the page to sign in again."
 				}
-			}, { signal: stop.signal })
+			}, { signal: view.signal })
 
 			// The visible part of the page is shorter than the window while the on-screen keyboard is up on iOS, which
 			// leaves the window's height (100dvh included) unchanged, so the reply box would sit under the keyboard.
@@ -242,13 +318,10 @@
 						delete root.dataset.keyboard
 					}
 				}
-				screen.addEventListener("resize", fit, { signal: stop.signal })
-				screen.addEventListener("scroll", fit, { signal: stop.signal })
+				screen.addEventListener("resize", fit, { signal: view.signal })
+				screen.addEventListener("scroll", fit, { signal: view.signal })
 				fit()
 			}
-
-			every(5000, thread)
-			every(30000, list)
 		})()
 	</script>
 </div>
