@@ -43,7 +43,8 @@ function poll(options, extra = {}) {
 
 function newState() {
 	return {
-		log: { sends: [], edits: [], votes: [], reads: [] },
+		log: { sends: [], edits: [], votes: [], reads: [], refreshes: [], lists: 0 },
+		down: false,
 		now: null,
 		next: 1,
 		threads: [
@@ -138,7 +139,8 @@ function summary(thread) {
 }
 
 function view(thread) {
-	return { ...summary(thread), messages: thread.messages.map((item) => ({ ...item, poll: item.poll ? pollView(item.poll) : null })) }
+	// The cursor is when the newest message was saved, in milliseconds, as service.ConversationView.Cursor is
+	return { ...summary(thread), cursor: Date.parse(thread.messages.at(-1).created), messages: thread.messages.map((item) => ({ ...item, poll: item.poll ? pollView(item.poll) : null })) }
 }
 
 // The state a view is drawn from: the list, newest first, and every thread by ID
@@ -219,16 +221,56 @@ export function conversations({ page, render, formData }) {
 			return true
 		}
 
-		const step = path.match(/^\/@me\/conversations(?:\/(send|edit|vote|read))?$/)
+		// A new message from Bob, as if he had just sent it to the thread
+		if (path == "/conversations/inbound" && request.method == "POST") {
+			const form = await formData(request)
+			const thread = stateFor(request).threads.find((item) => item.id == form.get("thread"))
+			const created = new Date(Date.parse(thread.messages.at(-1).created) + 60000).toISOString().replace(".000", "")
+			thread.messages.push(message(`r_in${stateFor(request).next++}`, bob, String(form.get("text")), created, { unread: true }))
+			response.writeHead(204)
+			response.end()
+			return true
+		}
+
+		// While the server is down, a thread's live refresh answers 500 (the list's does not, so a test can tell them apart)
+		if (path == "/conversations/outage" && request.method == "POST") {
+			stateFor(request).down = String((await formData(request)).get("down")) == "true"
+			response.writeHead(204)
+			response.end()
+			return true
+		}
+
+		const step = path.match(/^\/@me\/conversations(?:\/(send|edit|vote|read|refresh|list))?$/)
 		if (!step) {
 			return false
 		}
 
 		const state = stateFor(request)
-		const params = { thread: query.get("thread") ?? "", message: query.get("message") ?? "" }
+		const params = { thread: query.get("thread") ?? "", message: query.get("message") ?? "", cursor: query.get("cursor") ?? "", after: query.get("after") ?? "" }
 
 		if (!step[1]) {
 			html(response, page(`<main>${render(viewState(state, "index", params))}</main><aside></aside>`))
+			return true
+		}
+
+		// The live refresh reads on GET, as the real actions do
+		if (step[1] == "refresh" || step[1] == "list") {
+			if (request.method != "GET") {
+				response.writeHead(405)
+				response.end()
+				return true
+			}
+			if (step[1] == "list") {
+				state.log.lists++
+			} else {
+				state.log.refreshes.push({ thread: params.thread, cursor: params.cursor, after: params.after, status: state.down ? 500 : 200 })
+			}
+			if (state.down && step[1] == "refresh") {
+				response.writeHead(500, { "Content-Type": "text/plain" })
+				response.end("down")
+			} else {
+				html(response, render(viewState(state, step[1] == "list" ? "conversations-list" : "conversations-live", params)))
+			}
 			return true
 		}
 

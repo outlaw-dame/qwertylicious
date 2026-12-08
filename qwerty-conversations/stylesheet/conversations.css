@@ -19,7 +19,7 @@
 	grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
 	width: 100%;
 	max-width: 1100px;
-	height: calc(100dvh - var(--conv-offset, 0px));
+	height: 100dvh;
 	margin: 0 auto;
 	background-color: var(--body-background);
 	color: var(--text-color);
@@ -51,7 +51,8 @@
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	min-height: 56px;
+	/* Tall enough to line up with the phone menu button, which is fixed over this row's top right (see the phone rules below) */
+	min-height: calc(var(--rhythm) * 7);
 	padding: 8px 16px;
 	border-bottom: 1px solid var(--page-border);
 }
@@ -424,7 +425,6 @@
 @media screen and (max-width: 640px) {
 
 	.conversations {
-		--conv-offset: 56px;
 		grid-template-columns: minmax(0, 1fr);
 	}
 
@@ -439,5 +439,20 @@
 
 	.conv-back {
 		display: inline-flex;
+	}
+}
+
+/* Where the theme swaps its sidebar for the menu button (theme-default/stylesheet/04-nav-menu.css uses the same width) */
+@media screen and (width < 640px) {
+
+	/*
+		The theme's menu button (theme-default's .nav-menu-button, shown below 640px) is fixed at the top right and
+		reserves no space, so the page starts at the very top and a header must keep its own text clear of the button.
+		The button sits --rhythm in from the corner and is 5.5 --rhythm wide, so the header leaves 7.5 --rhythm
+		(the button, its inset, and a gap) on the right.
+	*/
+	.conv-list-header,
+	.conv-header {
+		padding-right: max(16px, calc(var(--rhythm) * 7.5));
 	}
 }

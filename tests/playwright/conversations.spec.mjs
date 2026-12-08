@@ -514,7 +514,7 @@ test.describe("Hostile content", () => {
 
 		// No element came out of the payloads: the only images and scripts are none
 		await expect(page.locator(".conversations img")).toHaveCount(0)
-		await expect(page.locator(".conversations script")).toHaveCount(0)
+		await expect(page.locator(".conversations section script")).toHaveCount(0)
 		await expect(page.locator(".conversations [onerror]")).toHaveCount(0)
 
 		// Every one of them is on screen as the characters it holds
@@ -541,5 +541,279 @@ test.describe("Hostile content", () => {
 		await open(page, "c_bob")
 		await bubble(page, "r_b5").locator("summary").click()
 		await expect(bubble(page, "r_b5").locator(".msg-text strong")).toHaveText("pasta")
+	})
+})
+
+test.describe("Live refresh", () => {
+
+	// The page's timers run on a clock the test moves, so a wait of seconds takes no time
+	test.beforeEach(async ({ page }) => {
+		await page.clock.install()
+	})
+
+	const inbound = (page, thread, text) => page.request.post("/conversations/inbound", { form: { thread, text } })
+	const outage = (page, down) => page.request.post("/conversations/outage", { form: { down: String(down) } })
+	const refreshes = async (page) => (await log(page)).refreshes
+	const tick = (page, ms) => page.clock.runFor(ms)
+
+	// A visitor's tab is hidden or shown by the browser; the test says so the way the browser does
+	const show = (page, hidden) => page.evaluate((hidden) => {
+		Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden })
+		document.dispatchEvent(new Event("visibilitychange"))
+	}, hidden)
+
+	test("adds a new message without reloading and keeps the run's tail on the last bubble", async ({ page }) => {
+		await open(page, "c_bob")
+		await page.evaluate(() => { window.__stays = true })
+		await expect(bubble(page, "r_b5")).toHaveClass(/msg-last/)
+
+		await inbound(page, "c_bob", "Are you there?")
+		await tick(page, 5000)
+
+		const arrived = page.locator(".msg").last()
+		await expect(arrived.locator(".msg-text")).toHaveText("Are you there?")
+		await expect(arrived).toHaveClass(/msg-last/)
+		await expect(bubble(page, "r_b5")).not.toHaveClass(/msg-last/)
+		expect(await page.evaluate(() => window.__stays)).toBe(true)
+
+		// The message is read (the page's own read on opening is the first), and a later check finds nothing new instead of drawing it again
+		await expect.poll(async () => (await log(page)).reads).toEqual(["c_bob", "c_bob"])
+		const count = await page.locator(".msg").count()
+		await tick(page, 6100)
+		await expect.poll(async () => (await refreshes(page)).length).toBe(2)
+		await expect(page.locator(".msg")).toHaveCount(count)
+		expect((await refreshes(page))[1].cursor).not.toBe((await refreshes(page))[0].cursor)
+	})
+
+	test("draws several new messages in order", async ({ page }) => {
+		await open(page, "g_trip")
+		await inbound(page, "g_trip", "First")
+		await inbound(page, "g_trip", "Second")
+		await tick(page, 5000)
+		await expect(page.locator(".msg-text").last()).toHaveText("Second")
+		await expect(page.locator(".msg-text").nth(-2)).toHaveText("First")
+		await expect(page.locator(".msg")).toHaveCount(6)
+	})
+
+	test("stops asking while the tab is hidden, and asks at once when it is shown", async ({ page }) => {
+		await open(page, "c_bob")
+		await show(page, true)
+		await tick(page, 120000)
+		expect(await refreshes(page)).toHaveLength(0)
+
+		await inbound(page, "c_bob", "While you were away")
+		await show(page, false)
+		await expect(page.locator(".msg-text").last()).toHaveText("While you were away")
+		expect(await refreshes(page)).toHaveLength(1)
+	})
+
+	test("backs off while the server fails, up to a cap, and goes back to the usual pace when it answers", async ({ page }) => {
+		// Fix the jitter at its middle so each wait is exactly the doubling, and note every wait the page sets
+		await page.addInitScript(() => {
+			Math.random = () => 0.5
+			window.__waits = []
+			const set = window.setTimeout
+			window.setTimeout = function (callback, wait, ...rest) {
+				// The page works a wait out from a due time, so a few milliseconds of the page's own work come off it
+				if (wait >= 1000) {
+					window.__waits.push(Math.round(wait / 1000) * 1000)
+				}
+				return set.call(this, callback, wait, ...rest)
+			}
+		})
+		await open(page, "c_bob")
+		// The list keeps its own 30 second pace (the outage is the thread's only), so every other wait is the thread's
+		const waits = async () => (await page.evaluate(() => window.__waits)).filter((wait) => wait != 30000)
+
+		// Step the clock one wait at a time and let each answer land before the next, so every wait is the one the
+		// page set after the failure before it: twice as long each time, then held at five minutes
+		await outage(page, true)
+		const expected = [5000, 10000, 20000, 40000, 80000, 160000, 300000, 300000]
+		for (const [count, wait] of expected.entries()) {
+			await tick(page, wait)
+			await expect.poll(async () => (await refreshes(page)).length).toBe(count + 1)
+			await expect.poll(async () => (await waits()).length).toBe(count + 2)
+		}
+		expect(await waits()).toEqual([5000, ...expected.slice(1), 300000])
+		expect(Math.max(...(await waits()))).toBe(300000)
+
+		// Hiding and showing the tab does not cut a back-off short
+		const failed = (await refreshes(page)).length
+		await show(page, true)
+		await show(page, false)
+		await tick(page, 1000)
+		expect(await refreshes(page)).toHaveLength(failed)
+
+		// One answer and it is back to the usual wait
+		await outage(page, false)
+		await inbound(page, "c_bob", "Back again")
+		await tick(page, 300000)
+		await expect(page.locator(".msg-text").last()).toHaveText("Back again")
+		await expect.poll(async () => (await waits()).at(-1)).toBe(5000)
+		const before = (await refreshes(page)).length
+		await tick(page, 5000)
+		await expect.poll(async () => (await refreshes(page)).length).toBe(before + 1)
+	})
+
+	test("leaves a half-typed reply and the focus in it alone", async ({ page }) => {
+		await open(page, "c_bob")
+		const box = page.getByRole("textbox", { name: "Message" })
+		await box.click()
+		await box.pressSequentially("I was just about to say")
+
+		await inbound(page, "c_bob", "Hello again")
+		await tick(page, 5000)
+
+		await expect(page.locator(".msg-text").last()).toHaveText("Hello again")
+		await expect(box).toHaveValue("I was just about to say")
+		await expect(box).toBeFocused()
+
+		// And it still sends what was typed, to the same thread
+		await page.getByRole("button", { name: "Send" }).click()
+		await expect(page.locator(".msg-text").last()).toHaveText("I was just about to say")
+		expect((await log(page)).sends).toEqual([{ thread: "c_bob", text: "I was just about to say", spoiler: "" }])
+
+		// What was sent moved the cursor along, so the next check does not draw it a second time
+		const count = await page.locator(".msg").count()
+		await tick(page, 6100)
+		await expect.poll(async () => (await refreshes(page)).length).toBe(2)
+		await expect(page.locator(".msg")).toHaveCount(count)
+	})
+
+	test("draws a message once when a send and a refresh both bring it", async ({ page }) => {
+		await open(page, "c_bob")
+		await inbound(page, "c_bob", "Crossed wires")
+
+		// The refresh asks from before the send, as one already on its way when Send was pressed would
+		await page.evaluate(() => { window.__stale = document.getElementById("conv-poll").outerHTML })
+		await page.getByRole("textbox", { name: "Message" }).fill("Mine too")
+		await page.getByRole("button", { name: "Send" }).click()
+		await expect(page.locator(".msg-text").last()).toHaveText("Mine too")
+		await page.evaluate(() => { document.getElementById("conv-poll").outerHTML = window.__stale })
+
+		await tick(page, 6100)
+		await expect.poll(async () => (await refreshes(page)).length).toBe(1)
+		await expect(page.locator(".msg")).toHaveCount(7)
+		await expect(page.locator(".msg-text").nth(-2)).toHaveText("Crossed wires")
+		await expect(page.locator(".msg-text").last()).toHaveText("Mine too")
+		expect(await page.locator("#messages > .msg").evaluateAll((items) => new Set(items.map((item) => item.id)).size)).toBe(7)
+	})
+
+	test("waits for an open edit instead of drawing over it, then catches up", async ({ page }) => {
+		await open(page, "c_bob")
+		const message = bubble(page, "m_b4")
+		await message.locator(".msg-edit-toggle").click()
+		const editor = message.getByRole("textbox", { name: "Edit message" })
+		await editor.fill("Let me know what time works")
+
+		await inbound(page, "c_bob", "Seven?")
+		await tick(page, 30000)
+		expect(await refreshes(page)).toHaveLength(0)
+		await expect(editor).toHaveValue("Let me know what time works")
+		await expect(page.locator(".msg-text").last()).not.toHaveText("Seven?")
+
+		await message.getByRole("button", { name: "Save" }).click()
+		await expect(message.locator(".msg-text")).toHaveText("Let me know what time works")
+		await tick(page, 6100)
+		await expect(page.locator(".msg-text").last()).toHaveText("Seven?")
+	})
+
+	test("does not pull a reader who scrolled up back down, and follows one at the bottom", async ({ page }) => {
+		await page.setViewportSize({ width: 900, height: 360 })
+		await open(page, "c_bob")
+		const messages = page.locator("#messages")
+		const position = () => messages.evaluate((list) => ({ top: list.scrollTop, gap: list.scrollHeight - list.scrollTop - list.clientHeight }))
+		expect((await position()).gap).toBeLessThan(2)
+
+		await inbound(page, "c_bob", "One more")
+		await tick(page, 5000)
+		await expect(page.locator(".msg-text").last()).toHaveText("One more")
+		await expect(page.locator(".msg").last()).toBeInViewport()
+
+		await messages.evaluate((list) => { list.scrollTop = 0 })
+		await inbound(page, "c_bob", "And another")
+		await tick(page, 6100)
+		await expect(page.locator(".msg-text").last()).toHaveText("And another")
+		expect((await position()).top).toBeLessThan(5)
+	})
+
+	test("draws the whole log again when the page's last message is gone, and says nothing for a thread that is not theirs", async ({ page }) => {
+		await open(page, "c_bob")
+		const state = await page.locator("#conv-poll").evaluate((element) => ({ cursor: element.dataset.cursor }))
+
+		const stale = await page.request.get(`/@me/conversations/refresh?thread=c_bob&cursor=${state.cursor}0&after=r_gone`)
+		const body = await stale.text()
+		expect(stale.headers()["cache-control"]).toBe("no-store")
+		expect(body).toContain('id="messages"')
+		expect(body).toContain('hx-swap-oob="true"')
+		expect(body).toContain('id="msg-r_b1"')
+
+		for (const thread of ["c_nope", "", "c_bob%00"]) {
+			const other = await page.request.get(`/@me/conversations/refresh?thread=${thread}&cursor=1&after=r_b5`)
+			expect(other.status()).toBe(200)
+			expect((await other.text()).trim()).toBe("")
+		}
+		const current = await page.request.get(`/@me/conversations/refresh?thread=c_bob&cursor=${state.cursor}&after=r_b5`)
+		expect((await current.text()).trim()).toBe("")
+
+		// On the page, a log whose last message is gone is drawn again whole, once, with the newest at the bottom
+		await page.locator("#conv-poll").evaluate((element) => { element.dataset.after = "r_gone" })
+		await page.locator("#msg-r_b5").evaluate((element) => { element.id = "msg-r_gone" })
+		await inbound(page, "c_bob", "Fresh start")
+		await tick(page, 5000)
+		await expect(page.locator(".msg-text").last()).toHaveText("Fresh start")
+		await expect(page.locator("#messages")).toHaveCount(1)
+		await expect(page.locator("#msg-r_gone")).toHaveCount(0)
+		await expect(page.locator("#messages > .msg")).toHaveCount(6)
+	})
+
+	test("redraws the list so another conversation's new message shows up, unless a row has focus", async ({ page }) => {
+		await open(page, "c_bob")
+		await inbound(page, "g_trip", "Moved to platform five")
+		await page.locator(".conv-item").first().focus()
+		await tick(page, 31000)
+		expect((await log(page)).lists).toBe(0)
+		await expect(page.locator(".conv-item", { hasText: "Moved to platform five" })).toHaveCount(0)
+
+		await page.locator("#messages").focus()
+		await tick(page, 40000)
+		await expect(page.locator(".conv-item", { hasText: "Moved to platform five" })).toHaveCount(1)
+		await expect(page.locator(".conv-item[aria-current=page]")).toHaveCount(1)
+	})
+})
+
+test.describe("Phone layout against the theme's menu button", () => {
+
+	// The real theme draws a button fixed over the top right corner below 640px and reserves no room for it.  Its
+	// markup is the theme's own (qwerty-theme/navigation-desktop.html), so its size comes from the theme's stylesheet.
+	const menu = `<div class="nav-menu" role="navigation" aria-label="Menu"><input type="checkbox" id="nav-menu-toggle" class="nav-menu-toggle hide-visual" autocomplete="off"><label for="nav-menu-toggle" class="nav-menu-button"><span class="icon nav-menu-open">+</span></label></div>`
+
+	test("fills the screen and keeps its headers' text clear of the menu button", async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 700 })
+		for (const [thread, header] of [["c_bob", ".conv-header"], [null, ".conv-list-header"]]) {
+			await open(page, thread)
+			await page.evaluate((html) => document.body.insertAdjacentHTML("afterbegin", html), menu)
+			const button = await page.locator(".nav-menu-button").boundingBox()
+			expect(button.width).toBeGreaterThan(40)
+			expect(button.x + button.width).toBeGreaterThan(380)
+
+			// The view starts at the top and is the screen's height, with nothing taken off for a bar that is not there
+			const view = await page.locator(".conversations").boundingBox()
+			expect(view.y).toBe(0)
+			expect(view.height).toBe(700)
+
+			// The header is at least as tall as the button's reach, and the title stops before the button starts
+			const bar = await page.locator(header).boundingBox()
+			expect(bar.height).toBeGreaterThanOrEqual(button.y + button.height)
+			const title = await page.locator(`${header} h1, ${header} h2`).boundingBox()
+			expect(title.x + title.width).toBeLessThanOrEqual(button.x)
+		}
+	})
+
+	test("keeps no pixel guess of its own for the bar", async () => {
+		const { readFileSync } = await import("node:fs")
+		const css = readFileSync(new URL("../../qwerty-conversations/stylesheet/conversations.css", import.meta.url), "utf8")
+		expect(css).not.toMatch(/\b56px\b/)
+		expect(css).not.toContain("--conv-offset")
 	})
 })

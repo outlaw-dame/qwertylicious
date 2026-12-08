@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -90,6 +91,13 @@ type Thread struct {
 type View struct {
 	Thread
 	Messages []Message `json:"messages"`
+	Cursor   int64     `json:"cursor"`
+}
+
+// Change is service.ConversationChange: whether a thread has a newer message than the page's cursor
+type Change struct {
+	Cursor  int64
+	Changed bool
 }
 
 // IsEmpty is TRUE when there is no such thread
@@ -111,6 +119,20 @@ type ConversationsBuilder struct{ state ConversationsState }
 func (b *ConversationsBuilder) QueryParam(key string) string { return b.state.Query[key] }
 func (b *ConversationsBuilder) Threads() []Thread            { return b.state.Threads }
 func (b *ConversationsBuilder) Thread(id string) View        { return b.state.Views[id] }
+
+// ThreadChange is build.Conversations.ThreadChange: the cursor is the query string's text, and a thread that is
+// not the User's answers as an empty one does
+func (b *ConversationsBuilder) ThreadChange(id string, cursor string) Change {
+	view, found := b.state.Views[id]
+	if !found {
+		return Change{}
+	}
+	since, err := strconv.ParseInt(cursor, 10, 64)
+	if err != nil || since < 0 {
+		since = 0
+	}
+	return Change{Cursor: view.Cursor, Changed: view.Cursor != since}
+}
 
 // conversationFunctions are the stand-ins for the Emissary template functions the conversation views use, beside baseFunctions
 func conversationFunctions() template.FuncMap {

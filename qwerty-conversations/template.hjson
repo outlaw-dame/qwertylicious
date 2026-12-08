@@ -2,7 +2,7 @@
 	// The web conversation view: the signed-in User's direct and group messages, a list beside one open thread.
 	// Emissary builds /@me/conversations from whichever Template has role user-conversations (and model Conversations),
 	// so this ID differs from the "user-conversations" an MLS app may ship, which still wins if it is installed.
-	// Needs an Emissary that has Conversations.Threads, Conversations.Thread and the four conversation steps (see AGENTS.md).
+	// Needs an Emissary that has Conversations.Threads, Conversations.Thread, Conversations.ThreadChange and the four conversation steps (see AGENTS.md).
 	templateId: qwerty-conversations
 	templateRole: user-conversations
 	category: Special
@@ -41,6 +41,24 @@
 			steps: [
 				{do:"set-header", name:"Cache-Control", value:"no-store"}
 				{do:"view-html"}
+			]
+		}
+
+		// What is new in the open thread since the page's ?cursor= and ?after=, polled by the page while it is in view
+		refresh: {
+			roles: ["self"]
+			steps: [
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html", file:"conversations-live"}
+			]
+		}
+
+		// The conversation list drawn again, polled by the page while it is in view
+		list: {
+			roles: ["self"]
+			steps: [
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html", file:"conversations-list"}
 			]
 		}
 

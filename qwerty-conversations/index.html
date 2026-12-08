@@ -22,4 +22,129 @@
 			</div>
 		{{- end -}}
 	</section>
+
+	<span id="conv-live-thread" hidden hx-push-url="false"></span>
+	<span id="conv-live-list" hidden hx-push-url="false"></span>
+
+	<script>
+		/*
+			Keeps the page current without a reload.  The open thread asks every few seconds whether anything newer
+			arrived and appends it, and the list is drawn again less often.  A check waits while the tab is hidden
+			and runs at once when it is shown again, and after a failed request the wait doubles (up to five minutes)
+			until one succeeds.  A thread with an edit open is left alone, because drawing its last bubble again would
+			throw the edit away.  The reply box is never part of what is swapped, so a half-typed reply stays.
+		*/
+		(() => {
+			// A page swap that draws this view again starts a fresh refresh, so end the one before it
+			window.convLive?.abort()
+			const stop = new AbortController()
+			window.convLive = stop
+			const root = document.querySelector(".conversations")
+			// Each kind of request has an element of its own: htmx drops a request from an element that already has one
+			// in flight, and a dropped request would look like a success
+			const threadSource = document.getElementById("conv-live-thread")
+			const listSource = document.getElementById("conv-live-list")
+			const longest = 5 * 60 * 1000
+
+			// htmx.ajax only rejects when the request never got an answer.  A 4xx or 5xx is answered, so watch for it
+			// and fail the check, which is what makes the wait grow.
+			function ask(source, verb, path, options) {
+				let refused = false
+				const note = () => { refused = true }
+				source.addEventListener("htmx:responseError", note)
+				return htmx.ajax(verb, path, { source, ...options })
+					.finally(() => source.removeEventListener("htmx:responseError", note))
+					.then(() => { if (refused) { throw new Error(path.split("?")[0] + " was refused") } })
+			}
+
+			// Runs check every `base` milliseconds while the tab is visible.  A tab that is shown again is checked at once
+			// if a check came due while it was hidden; one still backing off waits out the rest of its wait.
+			function every(base, check) {
+				let failures = 0
+				let timer = 0
+				let running = false
+				let due = Date.now() + base
+
+				async function run() {
+					clearTimeout(timer)
+					// The view was swapped out of the page, so this refresh is over
+					if (!root.isConnected) {
+						stop.abort()
+					}
+					if (stop.signal.aborted || running || document.hidden) {
+						return
+					}
+					if (Date.now() < due) {
+						timer = setTimeout(run, due - Date.now())
+						return
+					}
+					running = true
+					try {
+						await check()
+						failures = 0
+					} catch {
+						failures++
+					}
+					running = false
+					due = Date.now() + Math.min(base * 2 ** failures, longest) * (0.8 + Math.random() * 0.4)
+					run()
+				}
+
+				document.addEventListener("visibilitychange", run, { signal: stop.signal })
+				stop.signal.addEventListener("abort", () => clearTimeout(timer))
+				run()
+			}
+
+			async function thread() {
+				const state = document.getElementById("conv-poll")
+				const log = document.getElementById("messages")
+				// A send on its way answers with the new message itself, so wait for it rather than race it
+				if (!state || !log || log.querySelector(".msg-edit[open]") || root.querySelector(".conv-reply.htmx-request")) {
+					return
+				}
+				const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80
+				const was = state.dataset.cursor
+				const query = new URLSearchParams({ thread: state.dataset.thread, cursor: was, after: state.dataset.after ?? "" })
+				await ask(threadSource, "GET", "/@me/conversations/refresh?" + query, { target: "#messages", swap: "beforeend" })
+
+				// Something new came in: keep a reader who is at the bottom there, and read it
+				if (document.getElementById("conv-poll")?.dataset.cursor !== was) {
+					if (nearBottom) {
+						const current = document.getElementById("messages")
+						current.scrollTop = current.scrollHeight
+					}
+					ask(threadSource, "POST", "/@me/conversations/read", { target: threadSource, swap: "none", values: { thread: state.dataset.thread } }).catch(() => {})
+				}
+			}
+
+			async function list() {
+				const pane = root.querySelector(".conv-list-pane")
+				// A row being tabbed to or tapped would be pulled out from under the reader
+				if (!pane || pane.contains(document.activeElement)) {
+					return
+				}
+				const query = new URLSearchParams({ thread: new URLSearchParams(location.search).get("thread") ?? "" })
+				await ask(listSource, "GET", "/@me/conversations/list?" + query, { target: pane, swap: "innerHTML" })
+			}
+
+			// A send and a refresh that cross can both bring the same message.  A refresh draws the thread in the
+			// server's order, so its copy wins; otherwise the copy already on the page does.
+			document.body.addEventListener("htmx:afterSwap", (event) => {
+				const items = [...document.querySelectorAll("#messages > .msg[id]")]
+				if (event.detail.pathInfo?.requestPath.startsWith("/@me/conversations/refresh")) {
+					items.reverse()
+				}
+				const seen = new Set()
+				for (const item of items) {
+					if (seen.has(item.id)) {
+						item.remove()
+					}
+					seen.add(item.id)
+				}
+			}, { signal: stop.signal })
+
+			every(5000, thread)
+			every(30000, list)
+		})()
+	</script>
 </div>

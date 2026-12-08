@@ -1,0 +1,29 @@
+{{- /*
+	What a thread's live refresh swaps in.  ?thread= names the thread, ?cursor= is how far the page has drawn, and ?after= is
+	the newest message it drew.  Nothing newer answers with nothing, which is the common case and costs one small read.
+	Otherwise it is the messages after that one, appended, with the one before them drawn again out of band because it
+	is no longer the last of its run.  When the page's last message is not in the thread any more (the page is very
+	far behind, or it was deleted) the whole log is drawn again instead.
+*/ -}}
+{{- $id := .QueryParam "thread" -}}
+{{- if (.ThreadChange $id (.QueryParam "cursor")).Changed -}}
+	{{- $thread := .Thread $id -}}
+	{{- $after := .QueryParam "after" -}}
+	{{- $from := -1 -}}
+	{{- range $i, $m := $thread.Messages -}}
+		{{- if eq $m.Token $after -}}
+			{{- $from = $i -}}
+		{{- end -}}
+	{{- end -}}
+	{{- if ge $from 0 -}}
+		{{- template "conversations-message" (array $thread $from "oob") -}}
+		{{- range $i, $m := $thread.Messages -}}
+			{{- if gt $i $from -}}
+				{{- template "conversations-message" (array $thread $i "") -}}
+			{{- end -}}
+		{{- end -}}
+	{{- else if gt (len $thread.Messages) 0 -}}
+		{{- template "conversations-messages" (array $thread "oob") -}}
+	{{- end -}}
+	{{- template "conversations-cursor" (array $thread "oob") -}}
+{{- end -}}
