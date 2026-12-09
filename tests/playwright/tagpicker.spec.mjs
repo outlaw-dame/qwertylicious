@@ -35,7 +35,16 @@ async function openEditor(page, collection) {
 
 // openPicker selects the Hashtags tab and waits for the picker to arrive from the server
 async function openPicker(page) {
-	await page.getByRole("tab", { name: "Hashtags" }).click()
+	// Modal readiness does not guarantee its newly swapped tab behavior has initialized.
+	const tab = page.getByRole("tab", { name: "Hashtags" })
+	const tablist = tab.locator("xpath=ancestor::*[@role=\"tablist\"][1]")
+	await settled(page)
+	await expect(tablist.locator(\'[role="tab"][aria-selected="true"]\')).toHaveCount(1)
+	const selected = tablist.locator(\'[role="tab"][aria-selected="true"]\')
+	const panelId = await selected.getAttribute("aria-controls")
+	await expect(page.locator(`[id="${panelId}"]`)).toBeVisible()
+	await tab.click()
+	await expect(tab).toHaveAttribute("aria-selected", "true")
 	await expect(page.locator(".qwerty-tag-picker")).toBeVisible()
 	await settled(page)
 }
