@@ -1,0 +1,33 @@
+name: Real Emissary integration proof
+on:
+  pull_request:
+    paths:
+      - 'qwerty-*/**'
+      - 'staging/**'
+      - '.github/workflows/emissary-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: outlaw-dame/emissary
+          ref: 2c03b2ab493c39ff0597244a92ff11ad75ccb804
+          path: emissary
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: emissary/go.mod
+          cache-dependency-path: emissary/go.sum
+      - name: Build real backend
+        working-directory: emissary
+        run: go build -trimpath -o "${RUNNER_TEMP}/emissary" server.go
+      - name: Exercise real backend, replica set and installed templates
+        run: bash staging/prove.sh
