@@ -1,0 +1,38 @@
+services:
+  mongo:
+    build:
+      context: ..
+      dockerfile: staging/Mongo.Dockerfile
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?}
+      MONGO_REPLICA_KEY: ${MONGO_REPLICA_KEY:?}
+      MONGO_MEMBER_HOST: mongo:27017
+    volumes:
+      - mongo:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'const a=db.getSiblingDB(\"admin\"); assert(a.auth(\"qwerty\",process.env.MONGO_APP_PASSWORD).ok); assert(a.hello().isWritablePrimary)'"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+  app:
+    build:
+      context: ..
+      dockerfile: staging/App.Dockerfile
+    environment:
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?}
+      MONGO_MEMBER_HOST: mongo:27017
+      QWERTY_MASTER_KEY: ${QWERTY_MASTER_KEY:?}
+      QWERTY_DOMAIN_ID: ${QWERTY_DOMAIN_ID:?}
+      QWERTY_HOSTNAME: localhost
+    volumes:
+      - media:/data
+    ports:
+      - "127.0.0.1:18081:8080"
+    depends_on:
+      mongo:
+        condition: service_healthy
+volumes:
+  mongo:
+  media:

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export MONGO_ROOT_PASSWORD="$(openssl rand -hex 24)" MONGO_APP_PASSWORD="$(openssl rand -hex 24)" MONGO_REPLICA_KEY="$(openssl rand -hex 48)" QWERTY_MASTER_KEY="$(openssl rand -hex 32)" QWERTY_DOMAIN_ID="$(openssl rand -hex 12)"
+dc=(docker compose -p qwerty-auth-proof -f staging/compose.yml)
+trap '"${dc[@]}" down -v --remove-orphans' EXIT
+"${dc[@]}" up -d --build --wait --wait-timeout 240
+wait_app() {
+  for i in {1..60}; do
+    if curl -fsS --max-time 2 http://localhost:18081/nodeinfo/2.0 | jq -e '.version == "2.0"' >/dev/null; then return; fi
+    sleep 2
+  done
+  return 1
+}
+wait_app
+curl -fsS http://localhost:18081/.templates/qwerty-conversations/stylesheet | grep -q 'conv-item-snippet'
+"${dc[@]}" exec -T mongo mongosh --quiet --eval 'const a=db.getSiblingDB("admin"); assert(a.auth("qwerty",process.env.MONGO_APP_PASSWORD).ok); const s=db.getMongo().startSession(); s.startTransaction(); s.getDatabase("qwerty-staging").stagingProof.insertOne({_id:"persist",ok:true}); s.commitTransaction(); s.endSession(); assert.commandFailedWithCode(a.runCommand({createUser:"forbidden",pwd:"not-a-real-password",roles:["root"]}),13)'
+"${dc[@]}" exec -T mongo mongosh --quiet --eval 'assert.commandFailedWithCode(db.getSiblingDB("qwerty-staging").runCommand({find:"stagingProof"}),13)'
+"${dc[@]}" stop app mongo
+"${dc[@]}" up -d --wait --wait-timeout 240
+wait_app
+"${dc[@]}" exec -T mongo mongosh --quiet --eval 'const a=db.getSiblingDB("admin"); assert(a.auth("qwerty",process.env.MONGO_APP_PASSWORD).ok); assert.eq(db.getSiblingDB("qwerty-staging").stagingProof.findOne({_id:"persist"}).ok,true)'
+echo "Authenticated staging containers, unauthorized access rejection, transaction and restart persistence passed"
