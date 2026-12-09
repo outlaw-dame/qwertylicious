@@ -15,7 +15,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check deployed and regression dependency revisions agree
+        run: |
+          pin="$(awk '/^  EMISSARY_REF: / {print $2}' .github/workflows/playwright.yml)"
+          [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+          grep -F "https://github.com/outlaw-dame/emissary.git $pin;" Dockerfile
       - run: docker build -t qwerty-preview .
       - name: Verify authentication and fixture routes
         run: |

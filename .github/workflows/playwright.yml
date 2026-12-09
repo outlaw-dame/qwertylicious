@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  EMISSARY_REF: caf18f23ec7c153ffddea4ae3e4ee113467b6a91
+  EMISSARY_REF: 2c03b2ab493c39ff0597244a92ff11ad75ccb804
 
 jobs:
   playwright:
@@ -48,7 +48,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: tests/playwright/package-lock.json
 
