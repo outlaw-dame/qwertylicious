@@ -1,0 +1,32 @@
+name: Protected preview smoke
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - 'preview/**'
+      - 'tests/playwright/**'
+      - '.github/workflows/preview-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check deployed and regression dependency revisions agree
+        run: |
+          pin="$(awk '/^  EMISSARY_REF: / {print $2}' .github/workflows/playwright.yml)"
+          [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+          grep -F "https://github.com/outlaw-dame/emissary.git $pin;" Dockerfile
+      - run: docker build -t qwerty-preview .
+      - name: Verify authentication and fixture routes
+        run: |
+          export PREVIEW_PASSWORD="$(openssl rand -hex 24)"
+          docker run -d --name qwerty-preview -e PREVIEW_PASSWORD -p 127.0.0.1:8080:8080 qwerty-preview
+          trap 'docker logs qwerty-preview; docker rm -f qwerty-preview' EXIT
+          bash preview/smoke.sh
