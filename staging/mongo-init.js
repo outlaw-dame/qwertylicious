@@ -28,7 +28,7 @@ if (!authenticated) {
   assert(tryAuth(admin, username, password), "initial admin authentication failed")
 }
 const config = admin.runCommand({ replSetGetConfig: 1 })
-assert.commandWorked(config)
+assert.eq(config.ok, 1, "replica config lookup failed")
 assert.eq(config.config._id, "rs0")
 assert.eq(config.config.members.length, 1)
 assert.eq(config.config.members[0].host, process.env.MONGO_MEMBER_HOST)
