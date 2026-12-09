@@ -11,7 +11,8 @@ for path in / /@me/conversations /onboarding/Onboarding.dc.html /css /entry; do
   test "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base$path")" = 401
 done
 test "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -u preview:incorrect "$base/@me/conversations")" = 401
-for path in /@me/conversations '/@me/conversations?thread=c_bob' /onboarding/Onboarding.dc.html /onboarding/support.js /css /entry /episode /calendar; do
+for path in / /@me/conversations '/@me/conversations?thread=c_bob' /onboarding/Onboarding.dc.html /onboarding/support.js /css /entry /episode /calendar; do
   curl -fsS --max-time 20 -u "preview:$PREVIEW_PASSWORD" "$base$path" -o /dev/null
 done
-echo "Preview HTTP smoke passed"
+node preview/stream-smoke.mjs
+echo "Preview HTTP and SSE smoke passed"

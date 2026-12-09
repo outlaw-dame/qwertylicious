@@ -19,7 +19,11 @@
             preview {$PREVIEW_PASSWORD_HASH}
         }
         route {
-            redir / /@me/conversations 302
+            handle / {
+                root * /opt/qwertylicious/preview
+                rewrite * /index.html
+                file_server
+            }
             redir /onboarding /onboarding/Onboarding.dc.html 302
             handle_path /onboarding/* {
                 root * /opt/onboarding

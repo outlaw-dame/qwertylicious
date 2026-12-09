@@ -122,13 +122,23 @@ test.describe("Conversation thread", () => {
 		const dot = await rgba(page.locator(".conv-unread").first())
 		expect(contrast(dot, pane)).toBeGreaterThanOrEqual(3)
 
-		await open(page, "c_bob")
+		await ready(page, "c_bob")
+		await settled(page)
+		// HTMX can temporarily restore the previous style while settling a swapped row.
+		// Measure after that swap and its finite transitions, not during an intermediate frame.
+		await page.locator(".conv-list-pane").evaluate(async (pane) => {
+			const finite = pane.getAnimations({ subtree: true }).filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime))
+			await Promise.all(finite.map(a => a.finished.catch(() => {})))
+		})
 
 		// Text: AA
 		const meta = await rgba(page.locator(".msg-meta").first(), "color")
 		expect(contrast(meta, pane)).toBeGreaterThanOrEqual(4.5)
-		const snippet = await rgba(page.locator(".conv-item-snippet").first(), "color")
-		expect(contrast(snippet, pane)).toBeGreaterThanOrEqual(4.5)
+		const snippet = page.locator(".conv-item-snippet").first()
+		await expect.poll(async () => {
+			const background = await rgba(snippet.locator("xpath=ancestor::a[contains(@class, 'conv-item')]"))
+			return contrast(await rgba(snippet, "color"), background[3] === 1 ? background : pane)
+		}).toBeGreaterThanOrEqual(4.5)
 		const spoiler = bubble(page, "r_b5").locator(".msg-spoiler summary")
 		const spoilerBubble = await rgba(bubble(page, "r_b5").locator(".msg-bubble"))
 		expect(contrast(await rgba(spoiler, "color"), spoilerBubble)).toBeGreaterThanOrEqual(4.5)
