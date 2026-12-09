@@ -17,12 +17,16 @@ cleanup() { kill -TERM "$child" 2>/dev/null || true; wait "$child" 2>/dev/null |
 trap cleanup EXIT
 trap 'exit 0' TERM INT
 local_uri='mongodb://127.0.0.1:27017/admin?directConnection=true&serverSelectionTimeoutMS=2000'
+rm -f /run/qwerty/ready
 ready=0
 for i in {1..90}; do
   kill -0 "$child" || { echo "mongod exited before bootstrap"; exit 1; }
-  if mongosh "$local_uri" --quiet --eval 'assert.commandWorked(db.adminCommand({ping:1}))' >/dev/null 2>&1; then ready=1; break; fi
+  # hello is available before replica initialization; ping can require a usable topology.
+  if mongosh --nodb --norc --quiet --eval 'const c=new Mongo("mongodb://127.0.0.1:27017/admin?directConnection=true&serverSelectionTimeoutMS=2000"); const h=c.getDB("admin").hello(); if(h.ok !== 1) quit(1)' >/dev/null 2>&1; then ready=1; break; fi
   sleep 2
 done
 [[ "$ready" == 1 ]] || { echo "mongod bootstrap listener timed out"; exit 1; }
-mongosh "$local_uri" --quiet /usr/local/share/qwerty/mongo-init.js
+echo "MongoDB listener ready; initializing replica and users"
+mongosh --nodb --norc --quiet /usr/local/share/qwerty/mongo-init.js
+touch /run/qwerty/ready
 wait "$child"

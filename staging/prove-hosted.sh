@@ -7,13 +7,16 @@ cleanup() {
   trap - EXIT
   if ((rc != 0)); then
     "${dc[@]}" ps -a || true
-    "${dc[@]}" logs --no-color --tail=100 2>&1 | python3 staging/redact-logs.py || true
+    "${dc[@]}" logs --no-color 2>&1 | python3 staging/redact-logs.py | awk 'NR<=60 || /Mongo bootstrap:|MongoDB listener ready|Authenticated staging|AssertionError|MongoServerError|Error:|timed out|exited before bootstrap|"s":"[EF]"/ {print}' || true
   fi
   "${dc[@]}" down -v --remove-orphans || true
   exit "$rc"
 }
 trap cleanup EXIT
-"${dc[@]}" up -d --build --wait --wait-timeout 240
+# Qualify the database before spending resources building the application.
+"${dc[@]}" up -d --build --wait --wait-timeout 240 mongo
+echo "Authenticated database startup passed"
+"${dc[@]}" up -d --build --wait --wait-timeout 240 app
 wait_app() {
   for i in {1..60}; do
     if curl -fsS --max-time 2 http://localhost:18081/nodeinfo/2.0 | jq -e '.version == "2.0"' >/dev/null; then return; fi
