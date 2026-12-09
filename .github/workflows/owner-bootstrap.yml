@@ -1,0 +1,35 @@
+name: Private owner bootstrap proof
+on:
+  pull_request:
+    paths:
+      - 'staging/prove-owner.sh'
+      - 'staging/prove.sh'
+      - '.github/workflows/owner-bootstrap.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  owner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: outlaw-dame/emissary
+          ref: f2162d630b25c67157f84d0baecc8b95e6d67e4c
+          path: emissary
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: emissary/go.mod
+          cache-dependency-path: emissary/go.sum
+      - name: Build real backend
+        working-directory: emissary
+        run: go build -trimpath -o "${RUNNER_TEMP}/emissary" server.go
+      - name: Verify private setup and owner login
+        env:
+          QWERTY_PROVE_OWNER: '1'
+        run: bash staging/prove.sh

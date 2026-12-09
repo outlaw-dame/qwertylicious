@@ -5,9 +5,15 @@ tmp="$(mktemp -d)"
 mongo="qwerty-integration-mongo"
 pid=""
 cleanup() {
+  rc=$?
+  trap - EXIT
+  if ((rc != 0)); then
+    python3 staging/redact-proof.py "$tmp" || true
+  fi
   if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
   docker rm -f "$mongo" >/dev/null 2>&1 || true
   rm -rf "$tmp"
+  exit "$rc"
 }
 trap cleanup EXIT
 # Disposable runner only: never publish the database or configure real data.
@@ -32,6 +38,9 @@ tmp=pathlib.Path(os.environ["PROOF_TMP"])
 cfg=json.loads((root/"emissary/.docker/demo.json").read_text())
 uri="mongodb://127.0.0.1:27017/?replicaSet=rs0"
 cfg["domains"][0].update(hostname="localhost",connectString=uri,databaseName="qwerty-integration",masterKey=secrets.token_hex(32))
+if os.environ.get("QWERTY_PROVE_OWNER") == "1":
+    cfg["domains"][0]["createOwner"] = False
+    cfg["domains"][0]["owner"] = {}
 cfg["templates"].append({"adapter":"FILE","location":str(root)})
 cfg["activityPubCache"]["connectString"]=uri
 for key,folder in [("attachmentOriginals","originals"),("attachmentCache","cache"),("exportCache","exports"),("certificates","certificates")]:
@@ -41,6 +50,10 @@ p=tmp/"config.json"
 p.write_text(json.dumps(cfg))
 p.chmod(0o600)
 PY
+if [[ "${QWERTY_PROVE_OWNER:-0}" == 1 ]]; then
+  source staging/prove-owner.sh
+  prove_private_owner
+fi
 EMISSARY_CONFIG="file://$tmp/config.json" "${RUNNER_TEMP}/emissary" >"$tmp/server.log" 2>&1 &
 pid=$!
 base=http://localhost:18080
@@ -61,4 +74,7 @@ curl -fsS --max-time 10 "$base/.themes/qwerty-theme/streams" -o "$tmp/streams.js
 grep -q 'qwertyStreams' "$tmp/streams.js"
 curl -fsS --max-time 10 "$base/signin" -o "$tmp/signin.html"
 test -s "$tmp/signin.html"
+if [[ "${QWERTY_PROVE_OWNER:-0}" == 1 ]]; then
+  prove_owner_login
+fi
 echo "Real Emissary boot, transactional MongoDB and Qwerty asset loading passed"
