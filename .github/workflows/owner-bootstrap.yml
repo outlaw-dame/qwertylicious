@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'staging/prove-owner.sh'
+      - 'staging/prove.sh'
       - '.github/workflows/owner-bootstrap.yml'
   workflow_dispatch:
 permissions:
@@ -29,4 +30,6 @@ jobs:
         working-directory: emissary
         run: go build -trimpath -o "${RUNNER_TEMP}/emissary" server.go
       - name: Verify private setup and owner login
-        run: bash staging/prove-owner.sh
+        env:
+          QWERTY_PROVE_OWNER: '1'
+        run: bash staging/prove.sh

@@ -41,6 +41,10 @@ p=tmp/"config.json"
 p.write_text(json.dumps(cfg))
 p.chmod(0o600)
 PY
+if [[ "${QWERTY_PROVE_OWNER:-0}" == 1 ]]; then
+  source staging/prove-owner.sh
+  prove_private_owner
+fi
 EMISSARY_CONFIG="file://$tmp/config.json" "${RUNNER_TEMP}/emissary" >"$tmp/server.log" 2>&1 &
 pid=$!
 base=http://localhost:18080
@@ -61,4 +65,7 @@ curl -fsS --max-time 10 "$base/.themes/qwerty-theme/streams" -o "$tmp/streams.js
 grep -q 'qwertyStreams' "$tmp/streams.js"
 curl -fsS --max-time 10 "$base/signin" -o "$tmp/signin.html"
 test -s "$tmp/signin.html"
+if [[ "${QWERTY_PROVE_OWNER:-0}" == 1 ]]; then
+  prove_owner_login
+fi
 echo "Real Emissary boot, transactional MongoDB and Qwerty asset loading passed"
