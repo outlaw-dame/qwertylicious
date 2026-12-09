@@ -76,5 +76,7 @@ curl -fsS --max-time 10 "$base/signin" -o "$tmp/signin.html"
 test -s "$tmp/signin.html"
 if [[ "${QWERTY_PROVE_OWNER:-0}" == 1 ]]; then
   prove_owner_login
+  source staging/prove-theme.sh
+  prove_qwerty_theme
 fi
 echo "Real Emissary boot, transactional MongoDB and Qwerty asset loading passed"

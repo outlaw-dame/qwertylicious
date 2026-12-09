@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'staging/prove-owner.sh'
+      - 'staging/prove-theme.sh'
+      - 'qwerty-*/**'
       - 'staging/prove.sh'
       - '.github/workflows/owner-bootstrap.yml'
   workflow_dispatch:
@@ -29,7 +31,7 @@ jobs:
       - name: Build real backend
         working-directory: emissary
         run: go build -trimpath -o "${RUNNER_TEMP}/emissary" server.go
-      - name: Verify private setup and owner login
+      - name: Verify private setup, owner login and Qwerty account initialization
         env:
           QWERTY_PROVE_OWNER: '1'
         run: bash staging/prove.sh

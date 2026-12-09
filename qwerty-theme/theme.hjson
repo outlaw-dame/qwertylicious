@@ -1,6 +1,7 @@
 {
 	themeId: qwerty-theme
 	extends:["global"]
+	defaultOutbox: "qwerty-outbox"
 	isVisible:true
 	category: General
 	label: Qwerty
