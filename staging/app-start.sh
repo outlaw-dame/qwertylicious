@@ -16,8 +16,8 @@ umask 077
 # jq reads secrets from its environment, not from command arguments.
 jq -n --argjson port "$port" '
   ("mongodb://qwerty:" + (env.MONGO_APP_PASSWORD|@uri) + "@" + env.MONGO_MEMBER_HOST + "/?authSource=admin&replicaSet=rs0") as $uri |
-  {domains:[{domainId:env.QWERTY_DOMAIN_ID,label:"Qwerty Staging",hostname:env.QWERTY_HOSTNAME,connectString:$uri,databaseName:"qwerty-staging",createOwner:true,owner:{displayName:"Staging Owner",username:"staging-owner"},masterKey:env.QWERTY_MASTER_KEY}],
-  templates:[{adapter:"EMBED",location:"templates"},{adapter:"FILE",location:"/opt/qwerty-packages"}],
+  {domains:[{domainId:env.QWERTY_DOMAIN_ID,label:"Qwerty Staging",hostname:env.QWERTY_HOSTNAME,connectString:$uri,databaseName:"qwerty-staging",createOwner:false,owner:{},masterKey:env.QWERTY_MASTER_KEY}],
+  templates:[{adapter:"EMBED",location:"templates"},{adapter:"FILE",location:"/opt/qwerty-packages"}],emails:[{adapter:"EMBED",location:"emails"}],
   attachmentOriginals:{adapter:"FILE",location:"/data/originals"},attachmentCache:{adapter:"FILE",location:"/data/cache"},exportCache:{adapter:"FILE",location:"/data/exports"},certificates:{adapter:"FILE",location:"/data/certificates"},
   activityPubCache:{connectString:$uri,database:"activitystream"},httpPort:$port,httpsPort:0,hotReloadTemplates:false,debugLevel:"Info",allowPrivateIPs:false,trustForwardedHost:false,clientIpStrategy:"REMOTE-ADDR",loggers:[{type:"console"}]}
 ' > /run/qwerty/config.json
