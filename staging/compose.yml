@@ -25,7 +25,7 @@ services:
       MONGO_MEMBER_HOST: mongo:27017
       QWERTY_MASTER_KEY: ${QWERTY_MASTER_KEY:?}
       QWERTY_DOMAIN_ID: ${QWERTY_DOMAIN_ID:?}
-      QWERTY_HOSTNAME: localhost
+      QWERTY_HOSTNAME: qwerty-app.railway.internal
     volumes:
       - media:/data
     ports:
