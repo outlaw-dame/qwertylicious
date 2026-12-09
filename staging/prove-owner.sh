@@ -2,7 +2,7 @@
 # Sourced by prove.sh only when QWERTY_PROVE_OWNER=1.
 # Shared fixture creation and cleanup remain in prove.sh.
 prove_private_owner() {
-# The setup binary is the CI-qualified security candidate, pending independent review.
+# The setup binary is the merged CI-qualified security revision; independent review remains a public release gate.
 # Run setup solely on the runner's loopback interface; use a synthetic password.
 export OWNER_PROOF_PASSWORD="$(openssl rand -hex 24)"
 domain="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["domains"][0]["domainId"])' "$tmp/config.json")"
