@@ -5,9 +5,15 @@ tmp="$(mktemp -d)"
 mongo="qwerty-integration-mongo"
 pid=""
 cleanup() {
+  rc=$?
+  trap - EXIT
+  if ((rc != 0)); then
+    python3 staging/redact-proof.py "$tmp" || true
+  fi
   if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
   docker rm -f "$mongo" >/dev/null 2>&1 || true
   rm -rf "$tmp"
+  exit "$rc"
 }
 trap cleanup EXIT
 # Disposable runner only: never publish the database or configure real data.
@@ -32,6 +38,9 @@ tmp=pathlib.Path(os.environ["PROOF_TMP"])
 cfg=json.loads((root/"emissary/.docker/demo.json").read_text())
 uri="mongodb://127.0.0.1:27017/?replicaSet=rs0"
 cfg["domains"][0].update(hostname="localhost",connectString=uri,databaseName="qwerty-integration",masterKey=secrets.token_hex(32))
+if os.environ.get("QWERTY_PROVE_OWNER") == "1":
+    cfg["domains"][0]["createOwner"] = False
+    cfg["domains"][0]["owner"] = {}
 cfg["templates"].append({"adapter":"FILE","location":str(root)})
 cfg["activityPubCache"]["connectString"]=uri
 for key,folder in [("attachmentOriginals","originals"),("attachmentCache","cache"),("exportCache","exports"),("certificates","certificates")]:

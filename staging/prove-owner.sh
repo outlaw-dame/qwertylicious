@@ -15,6 +15,7 @@ for i in {1..60}; do
   sleep 2
 done
 curl -fsS --max-time 5 "$setup/" -o "$tmp/setup.html"
+echo "Private setup HTTP listener responded"
 # A forged localhost Host from a non-loopback interface cannot reach the listener.
 python3 - <<'PY'
 import socket
@@ -32,12 +33,15 @@ else:
     raise AssertionError("setup listener reachable on non-loopback interface")
 PY
 [[ "$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -H 'X-Forwarded-For: 127.0.0.1' "$setup/")" == 404 ]]
+echo "Non-loopback and forwarding requests rejected"
 python3 - <<'PY' > "$tmp/owner-form"
 import os,urllib.parse
-print(urllib.parse.urlencode({"displayName":"Proof Owner","username":"proof-owner","emailAddress":"proof-owner@example.invalid","password":os.environ["OWNER_PROOF_PASSWORD"]}),end="")
+print(urllib.parse.urlencode({"displayName":"Proof Owner","username":"proof_owner","emailAddress":"proof_owner@example.invalid","password":os.environ["OWNER_PROOF_PASSWORD"]}),end="")
 PY
 chmod 600 "$tmp/owner-form"
+echo "Submitting synthetic owner to native setup service"
 curl -fsS --max-time 20 -H 'HX-Request: true' -H "Origin: $setup" -H 'Content-Type: application/x-www-form-urlencoded' --data-binary "@$tmp/owner-form" "$setup/domains/$domain/users" -o "$tmp/owner-result"
+echo "Owner setup response accepted"
 kill -INT "$pid"; wait "$pid"; pid=""
 
 }
@@ -45,12 +49,15 @@ prove_owner_login() {
 # Do not accept a sign-in page or a redirect as evidence of authentication.
 python3 - <<'PY' > "$tmp/signin-form"
 import os,urllib.parse
-print(urllib.parse.urlencode({"username":"proof-owner","password":os.environ["OWNER_PROOF_PASSWORD"]}),end="")
+print(urllib.parse.urlencode({"username":"proof_owner","password":os.environ["OWNER_PROOF_PASSWORD"]}),end="")
 PY
 chmod 600 "$tmp/signin-form"
-[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -H "Origin: $base" -H 'HX-Request: true' --data 'username=proof-owner&password=incorrect-password' "$base/signin")" != 204 ]]
+bad_status="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -H "Origin: $base" -H 'HX-Request: true' --data 'username=proof_owner&password=incorrect-password' "$base/signin")"
+[[ "$bad_status" =~ ^4[0-9][0-9]$ ]]
+echo "Wrong password rejected ($bad_status)"
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -H "Origin: $base" -H 'HX-Request: true' -H 'Content-Type: application/x-www-form-urlencoded' --data-binary "@$tmp/signin-form" -c "$tmp/cookies" "$base/signin?next=/startup")" == 204 ]]
-curl -fsS --max-time 10 -b "$tmp/cookies" "$base/startup" -o "$tmp/startup.html"
+[[ "$(curl -sS --max-time 10 -b "$tmp/cookies" -o "$tmp/startup.html" -w '%{http_code}' "$base/startup")" == 200 ]]
+echo "Owner-authenticated startup response returned"
 grep -qi 'startup' "$tmp/startup.html"
 # An anonymous request must not reach the owner-only startup page.
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/startup")" != 200 ]]

@@ -16,7 +16,6 @@ child=$!
 cleanup() { kill -TERM "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; }
 trap cleanup EXIT
 trap 'exit 0' TERM INT
-local_uri='mongodb://127.0.0.1:27017/admin?directConnection=true&serverSelectionTimeoutMS=2000'
 rm -f /run/qwerty/ready
 ready=0
 for i in {1..90}; do

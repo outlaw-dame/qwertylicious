@@ -28,10 +28,10 @@ if (!authenticated) {
   assert(tryAuth(admin, username, password), "initial admin authentication failed")
 }
 const config = admin.runCommand({ replSetGetConfig: 1 })
-assert.commandWorked(config)
-assert.eq(config.config._id, "rs0")
-assert.eq(config.config.members.length, 1)
-assert.eq(config.config.members[0].host, process.env.MONGO_MEMBER_HOST)
+assert(config.ok === 1, "replica config lookup failed")
+assert(config.config._id === "rs0", "unexpected replica set")
+assert(config.config.members.length === 1, "unexpected replica member count")
+assert(config.config.members[0].host === process.env.MONGO_MEMBER_HOST, "unexpected replica member hostname")
 for (let i = 0; i < 90 && !admin.hello().isWritablePrimary; i++) sleep(1000)
 assert(admin.hello().isWritablePrimary, "replica set never elected a primary")
 const roles = ["qwerty-staging", "activitystream"].flatMap(db => ["readWrite", "dbAdmin"].map(role => ({ role, db })))
@@ -39,7 +39,7 @@ if (!admin.getUser("qwerty")) {
   admin.createUser({ user: "qwerty", pwd: process.env.MONGO_APP_PASSWORD, roles })
 } else {
   const actual = admin.getUser("qwerty").roles.map(r => r.db + ":" + r.role).sort()
-  assert.eq(actual, roles.map(r => r.db + ":" + r.role).sort())
+  assert(JSON.stringify(actual) === JSON.stringify(roles.map(r => r.db + ":" + r.role).sort()), "application role drift")
 }
 const app = new Mongo("mongodb://127.0.0.1:27017/admin?directConnection=true").getDB("admin")
 assert(tryAuth(app, "qwerty", process.env.MONGO_APP_PASSWORD), "app credential mismatch")
