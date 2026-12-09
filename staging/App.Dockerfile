@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=build /out/emissary /usr/local/bin/emissary
 COPY --from=packages /out/packages/ /opt/qwerty-packages/
 COPY staging/app-start.sh /usr/local/bin/qwerty-start
+COPY staging/app-health.sh /usr/local/bin/qwerty-health
 STOPSIGNAL SIGINT
 EXPOSE 8080
 ENTRYPOINT ["bash", "/usr/local/bin/qwerty-start"]
