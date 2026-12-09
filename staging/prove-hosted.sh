@@ -65,6 +65,15 @@ docker exec "$setup_container" curl --noproxy '*' -sS --max-time 3 -o /dev/null 
 serve_rc=$?
 set -e
 [[ "$setup_rc" == 7 && "$serve_rc" == 7 ]]
+# Exercise the actual operator path with synthetic data. Never print the password.
+owner_password="$(openssl rand -hex 24)"
+printf '%s\n' 'Staging Proof Owner' 'hosted_proof_owner' 'hosted_proof_owner@example.invalid' "$owner_password" "$owner_password" | docker exec -i "$setup_container" bash /usr/local/bin/qwerty-owner-bootstrap
+unset owner_password
+if docker exec "$setup_container" bash /usr/local/bin/qwerty-owner-bootstrap </dev/null; then
+  echo "Repeat owner bootstrap unexpectedly succeeded"; exit 1
+fi
+"${dc[@]}" exec -T mongo mongosh 'mongodb://127.0.0.1:27017/admin?directConnection=true' --quiet --eval 'const a=db.getSiblingDB("admin"); assert(a.auth("qwerty",process.env.MONGO_APP_PASSWORD).ok); const u=db.getSiblingDB("qwerty-staging").User; assert(u.countDocuments({isOwner:true})===1); assert(u.countDocuments({username:"hosted_proof_owner",isOwner:true})===1)'
+echo "Native operator bootstrap created exactly one owner; repeat refused"
 docker stop --time 20 "$setup_container" >/dev/null
 docker rm "$setup_container" >/dev/null
 "${dc[@]}" up -d --no-deps app
