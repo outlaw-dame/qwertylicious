@@ -46,7 +46,7 @@ deadline=$((SECONDS + 180))
 delay=1
 until gosu emissary bash /usr/local/bin/qwerty-health >/dev/null 2>&1; do
   kill -0 "$child" 2>/dev/null || { echo "Emissary exited before HTTP readiness" >&2; exit 1; }
-  ((SECONDS < deadline)) || { echo "Configured Qwerty domain did not become ready" >&2; exit 1; }
+  ((SECONDS < deadline)) || { echo "Configured Qwerty domain did not become ready" >&2; gosu emissary bash /usr/local/bin/qwerty-health || true; exit 1; }
   sleep "$delay"
   if ((delay < 8)); then delay=$((delay * 2)); fi
 done

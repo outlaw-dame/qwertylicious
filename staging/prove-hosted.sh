@@ -3,7 +3,7 @@ set -euo pipefail
 export MONGO_ROOT_PASSWORD="$(openssl rand -hex 24)" MONGO_APP_PASSWORD="$(openssl rand -hex 24)" MONGO_REPLICA_KEY="$(openssl rand -hex 48)" QWERTY_MASTER_KEY="$(openssl rand -hex 32)" QWERTY_DOMAIN_ID="$(openssl rand -hex 12)"
 dc=(docker compose -p qwerty-auth-proof -f staging/compose.yml)
 setup_container=qwerty-auth-proof-setup
-host_header=(-H "Host: qwerty-app.railway.internal")
+host_header=(-H "Host: qwerty-app.railway.internal" -H "X-Forwarded-Proto: https")
 cleanup() {
   rc=$?
   trap - EXIT
@@ -28,6 +28,7 @@ wait_app() {
     sleep 2
   done
   echo "Emissary did not serve the configured domain before the readiness deadline"
+  "${dc[@]}" exec -T app bash /usr/local/bin/qwerty-health || true
   return 1
 }
 wait_app
