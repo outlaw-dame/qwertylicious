@@ -122,7 +122,10 @@ test.describe("Conversation thread", () => {
 		const dot = await rgba(page.locator(".conv-unread").first())
 		expect(contrast(dot, pane)).toBeGreaterThanOrEqual(3)
 
-		await ready(page, "c_bob")
+		await open(page, "c_bob")
+		await live(page)
+		// This test opens two pages in the same fixture session. Refresh counters
+		// are cumulative, so the single-navigation ready() helper is not applicable.
 		await settled(page)
 		// HTMX can temporarily restore the previous style while settling a swapped row.
 		// Measure after that swap and its finite transitions, not during an intermediate frame.
