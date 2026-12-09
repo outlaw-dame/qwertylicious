@@ -2,7 +2,17 @@
 set -euo pipefail
 export MONGO_ROOT_PASSWORD="$(openssl rand -hex 24)" MONGO_APP_PASSWORD="$(openssl rand -hex 24)" MONGO_REPLICA_KEY="$(openssl rand -hex 48)" QWERTY_MASTER_KEY="$(openssl rand -hex 32)" QWERTY_DOMAIN_ID="$(openssl rand -hex 12)"
 dc=(docker compose -p qwerty-auth-proof -f staging/compose.yml)
-trap '"${dc[@]}" down -v --remove-orphans' EXIT
+cleanup() {
+  rc=$?
+  trap - EXIT
+  if ((rc != 0)); then
+    "${dc[@]}" ps -a || true
+    "${dc[@]}" logs --no-color --tail=100 2>&1 | python3 staging/redact-logs.py || true
+  fi
+  "${dc[@]}" down -v --remove-orphans || true
+  exit "$rc"
+}
+trap cleanup EXIT
 "${dc[@]}" up -d --build --wait --wait-timeout 240
 wait_app() {
   for i in {1..60}; do
@@ -14,10 +24,10 @@ wait_app() {
 wait_app
 asset="$(curl -fsS --max-time 10 http://localhost:18081/.templates/qwerty-conversations/stylesheet)"
 [[ "$asset" == *conv-item-snippet* ]]
-"${dc[@]}" exec -T mongo mongosh --quiet --eval 'const a=db.getSiblingDB("admin"); assert(a.auth("qwerty",process.env.MONGO_APP_PASSWORD).ok); const s=db.getMongo().startSession(); s.startTransaction(); s.getDatabase("qwerty-staging").stagingProof.insertOne({_id:"persist",ok:true}); s.commitTransaction(); s.endSession(); for(const [database,command] of [[a,{createUser:"forbidden",pwd:"not-a-real-password",roles:["root"]}],[db.getSiblingDB("qwerty-staging"),{createUser:"forbidden",pwd:"not-a-real-password",roles:["readWrite"]}],[db.getSiblingDB("unrelated"),{find:"private"}]]) { let code; try {code=database.runCommand(command).code} catch(e){code=e.code} assert.eq(code,13,"unexpected authorization result") }'
-"${dc[@]}" exec -T mongo mongosh --quiet --eval 'let code; try {code=db.getSiblingDB("qwerty-staging").runCommand({find:"stagingProof"}).code} catch(e){code=e.code} assert.eq(code,13)'
+"${dc[@]}" exec -T mongo mongosh 'mongodb://127.0.0.1:27017/admin?directConnection=true' --quiet --eval 'const a=db.getSiblingDB("admin"); assert(a.auth("qwerty",process.env.MONGO_APP_PASSWORD).ok); const s=db.getMongo().startSession(); s.startTransaction(); s.getDatabase("qwerty-staging").stagingProof.insertOne({_id:"persist",ok:true}); s.commitTransaction(); s.endSession(); for(const [database,command] of [[a,{createUser:"forbidden",pwd:"not-a-real-password",roles:["root"]}],[db.getSiblingDB("qwerty-staging"),{createUser:"forbidden",pwd:"not-a-real-password",roles:["readWrite"]}],[db.getSiblingDB("unrelated"),{find:"private"}]]) { let code; try {code=database.runCommand(command).code} catch(e){code=e.code} assert.eq(code,13,"unexpected authorization result") }'
+"${dc[@]}" exec -T mongo mongosh 'mongodb://127.0.0.1:27017/admin?directConnection=true' --quiet --eval 'let code; try {code=db.getSiblingDB("qwerty-staging").runCommand({find:"stagingProof"}).code} catch(e){code=e.code} assert.eq(code,13)'
 "${dc[@]}" stop app mongo
 "${dc[@]}" up -d --wait --wait-timeout 240
 wait_app
-"${dc[@]}" exec -T mongo mongosh --quiet --eval 'const a=db.getSiblingDB("admin"); assert(a.auth("qwerty",process.env.MONGO_APP_PASSWORD).ok); assert.eq(db.getSiblingDB("qwerty-staging").stagingProof.findOne({_id:"persist"}).ok,true)'
+"${dc[@]}" exec -T mongo mongosh 'mongodb://127.0.0.1:27017/admin?directConnection=true' --quiet --eval 'const a=db.getSiblingDB("admin"); assert(a.auth("qwerty",process.env.MONGO_APP_PASSWORD).ok); assert.eq(db.getSiblingDB("qwerty-staging").stagingProof.findOne({_id:"persist"}).ok,true)'
 echo "Authenticated staging containers, unauthorized access rejection, transaction and restart persistence passed"

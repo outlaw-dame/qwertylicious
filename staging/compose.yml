@@ -12,7 +12,7 @@ services:
     volumes:
       - mongo:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "mongosh --quiet --eval 'const a=db.getSiblingDB(\"admin\"); assert(a.auth(\"qwerty\",process.env.MONGO_APP_PASSWORD).ok); assert(a.hello().isWritablePrimary)'"]
+      test: ["CMD-SHELL", "mongosh mongodb://127.0.0.1:27017/admin?directConnection=true --quiet --eval 'const a=db.getSiblingDB(\"admin\"); assert(a.auth(\"qwerty\",process.env.MONGO_APP_PASSWORD).ok); assert(a.hello().isWritablePrimary)'"]
       interval: 3s
       timeout: 5s
       retries: 60

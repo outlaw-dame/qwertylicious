@@ -1,28 +1,42 @@
-// Runs only inside the database container, using credentials from environment.
+// MongoDB's localhost exception allows replica initialization and the first admin
+// only while no users/roles exist. Never disable authentication or reset credentials.
 const admin = db.getSiblingDB("admin")
-assert(admin.auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD).ok)
-let status
-try { status = admin.runCommand({ replSetGetStatus: 1 }) }
-catch (error) { if (error.code !== 94) throw error; status = { code: 94 } }
-if (status.code === 94) {
-  assert.commandWorked(admin.runCommand({ replSetInitiate: { _id: "rs0", members: [{ _id: 0, host: process.env.MONGO_MEMBER_HOST }] } }))
-} else {
-  assert.commandWorked(status)
-  const config = admin.runCommand({ replSetGetConfig: 1 })
-  assert.commandWorked(config)
-  assert.eq(config.config.members.length, 1)
-  assert.eq(config.config.members[0].host, process.env.MONGO_MEMBER_HOST)
+const username = process.env.MONGO_INITDB_ROOT_USERNAME
+const password = process.env.MONGO_INITDB_ROOT_PASSWORD
+function tryAuth(database, user, secret) {
+  try { return database.auth(user, secret).ok === 1 }
+  catch (error) { if (error.code !== 18) throw error; return false }
 }
+function run(database, command) {
+  try { return database.runCommand(command) }
+  catch (error) { if (typeof error.code !== "number") throw error; return { ok: 0, code: error.code } }
+}
+let authenticated = tryAuth(admin, username, password)
+if (!authenticated) {
+  // If the first admin already exists and credentials are wrong, every privileged
+  // command below is rejected; never reconfigure or replace the existing account.
+  const status = run(admin, { replSetInitiate: { _id: "rs0", members: [{ _id: 0, host: process.env.MONGO_MEMBER_HOST }] } })
+  // AlreadyInitialized is legitimate after an interrupted first initialization.
+  assert(status.ok === 1 || status.code === 23, "initial replica bootstrap denied or invalid (code " + status.code + ")")
+  for (let i = 0; i < 90 && !admin.hello().isWritablePrimary; i++) sleep(1000)
+  assert(admin.hello().isWritablePrimary, "replica set never elected a primary")
+  admin.createUser({ user: username, pwd: password, roles: ["root"] })
+  assert(tryAuth(admin, username, password), "initial admin authentication failed")
+}
+const config = admin.runCommand({ replSetGetConfig: 1 })
+assert.commandWorked(config)
+assert.eq(config.config._id, "rs0")
+assert.eq(config.config.members.length, 1)
+assert.eq(config.config.members[0].host, process.env.MONGO_MEMBER_HOST)
 for (let i = 0; i < 90 && !admin.hello().isWritablePrimary; i++) sleep(1000)
 assert(admin.hello().isWritablePrimary, "replica set never elected a primary")
 const roles = ["qwerty-staging", "activitystream"].flatMap(db => ["readWrite", "dbAdmin"].map(role => ({ role, db })))
 if (!admin.getUser("qwerty")) {
   admin.createUser({ user: "qwerty", pwd: process.env.MONGO_APP_PASSWORD, roles })
 } else {
-  // Do not silently reset an existing password or widen its roles.
   const actual = admin.getUser("qwerty").roles.map(r => r.db + ":" + r.role).sort()
   assert.eq(actual, roles.map(r => r.db + ":" + r.role).sort())
 }
-const app = new Mongo("mongodb://127.0.0.1:27017/?directConnection=true").getDB("admin")
-assert(app.auth("qwerty", process.env.MONGO_APP_PASSWORD).ok, "app credential mismatch")
+const app = new Mongo("mongodb://127.0.0.1:27017/admin?directConnection=true").getDB("admin")
+assert(tryAuth(app, "qwerty", process.env.MONGO_APP_PASSWORD), "app credential mismatch")
 print("Authenticated staging replica set ready")
