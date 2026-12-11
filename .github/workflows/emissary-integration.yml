@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: outlaw-dame/emissary
-          ref: 16b088c6784dd1b56cf88bf8010a6a2d3fc599ef
+          ref: cbf2c0c3b838022f68328f46002649b2f29e58a1
           path: emissary
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
@@ -28,7 +28,13 @@ jobs:
           cache-dependency-path: emissary/go.sum
       - name: Build real backend
         working-directory: emissary
-        run: go build -trimpath -o "${RUNNER_TEMP}/emissary" server.go
+        run: |
+          go mod download
+          go mod verify
+          go build -mod=readonly -trimpath -o "${RUNNER_TEMP}/emissary" server.go
+          go version -m "${RUNNER_TEMP}/emissary"
+          test "$(go version -m "${RUNNER_TEMP}/emissary" | awk 'NR == 1 {print $2}')" = "go$(awk '$1 == "go" {print $2; exit}' go.mod)"
+          git diff --exit-code -- go.mod go.sum
       - name: Exercise real backend, replica set and installed templates
         run: bash staging/prove.sh
   hosted-image-proof:
