@@ -304,6 +304,109 @@ test("a fallback connection that reopens fires the catch-up again", async ({ pag
 	await expect.poll(() => events(page), { timeout: 15000 }).toBe(2)
 })
 
+// The browser closes a plain EventSource for good when the server refuses it (Emissary answers 429 with
+// Retry-After: 15, which EventSource cannot read). The fallback reopens it after a backoff of at least 15 seconds.
+// These tests use a fake page clock so that the wait does not have to be sat through.
+
+// refusedFallback opens the page on an Emissary without the stream whose fallback refuses its first `count` opens
+async function refusedFallback(page, request, id, count = 1) {
+	await request.get(`/streams/config?id=${id}&legacy=1&refuselegacy=${count}`)
+	await page.clock.install()
+	await page.goto(`/streams?id=${id}`)
+	await expect.poll(async () => (await stats(request, id)).legacyOpens, { timeout: 10000 }).toBe(1)
+}
+
+const legacyOpens = async (request, id) => (await stats(request, id)).legacyOpens
+
+test("a refused fallback connection is reopened after a backoff of at least 15 seconds", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await refusedFallback(page, request, id)
+
+	await page.clock.fastForward(14000)
+	await page.waitForTimeout(300)
+	expect(await legacyOpens(request, id)).toBe(1)
+
+	await page.clock.fastForward(6000)
+	await expect.poll(async () => (await stats(request, id)).legacyLive, { timeout: 10000 }).toBe(1)
+	expect(await legacyOpens(request, id)).toBe(2)
+
+	await request.get(`/streams/append?id=${id}&count=1`)
+	await expect.poll(() => events(page)).toBe(1)
+})
+
+test("the fallback backs off further while it keeps being refused", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await refusedFallback(page, request, id, 2)
+
+	await page.clock.fastForward(20000)
+	await expect.poll(() => legacyOpens(request, id), { timeout: 10000 }).toBe(2)
+
+	// The second wait is 30 seconds or more
+	await page.clock.fastForward(25000)
+	await page.waitForTimeout(300)
+	expect(await legacyOpens(request, id)).toBe(2)
+
+	await page.clock.fastForward(15000)
+	await expect.poll(async () => (await stats(request, id)).legacyLive, { timeout: 10000 }).toBe(1)
+})
+
+test("a page shown again while the fallback waits does not stack a second connection", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await refusedFallback(page, request, id)
+
+	for (let index = 0; index < 3; index++) {
+		await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+	}
+	await page.waitForTimeout(300)
+	expect(await legacyOpens(request, id)).toBe(1)
+
+	await page.clock.fastForward(20000)
+	await expect.poll(async () => (await stats(request, id)).legacyLive, { timeout: 10000 }).toBe(1)
+	await page.clock.fastForward(60000)
+	await page.waitForTimeout(500)
+	const seen = await stats(request, id)
+	expect(seen.legacyOpens).toBe(2)
+	expect(seen.legacyLive).toBe(1)
+})
+
+test("a fallback connection that opens again starts its backoff over", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await refusedFallback(page, request, id)
+	await page.clock.fastForward(20000)
+	await expect.poll(async () => (await stats(request, id)).legacyLive, { timeout: 10000 }).toBe(1)
+
+	// Refused again after a success: the wait is the first one (under 19 seconds), not the second (30 or more)
+	await request.get(`/streams/config?id=${id}&refuselegacy=1&dropLegacy=1`)
+	await expect.poll(() => legacyOpens(request, id), { timeout: 15000 }).toBe(3)
+	await expect.poll(async () => (await stats(request, id)).legacyLive).toBe(0)
+	await page.clock.fastForward(20000)
+	await expect.poll(async () => (await stats(request, id)).legacyLive, { timeout: 10000 }).toBe(1)
+})
+
+test("a disconnect stops the fallback's retry", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await refusedFallback(page, request, id)
+	await page.evaluate(() => window.qwertyStreams.disconnect("/@me/streams/notifications"))
+
+	await page.clock.fastForward(120000)
+	await page.waitForTimeout(500)
+	const seen = await stats(request, id)
+	expect(seen.legacyOpens).toBe(1)
+	expect(seen.legacyLive).toBe(0)
+})
+
+test("a fallback retry that finds the session expired stops for good", async ({ page, request }, testInfo) => {
+	const id = newStream(testInfo)
+	await refusedFallback(page, request, id)
+	await request.get(`/streams/config?id=${id}&redirect=1`)
+
+	await page.clock.fastForward(20000)
+	await page.waitForTimeout(500)
+	await page.clock.fastForward(120000)
+	await page.waitForTimeout(500)
+	expect(await legacyOpens(request, id)).toBe(1)
+})
+
 test("a disconnect during a read that finds no stream opens no fallback", async ({ page, request }, testInfo) => {
 	const id = newStream(testInfo)
 	await request.get(`/streams/config?id=${id}&legacy=1`)
