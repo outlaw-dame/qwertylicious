@@ -60,4 +60,7 @@ for key, value in [
     ("QWERTY_SMTP_USERNAME", "bad\rvalue"),
 ]:
     run(SMTP | {key: value}, valid=False)
-print("Hosted configuration: disabled SMTP, complete TLS SMTP and 13 invalid configurations passed")
+assert run({"PORT": "18080"})["httpPort"] == 18080
+for port in ("0", "65536", "08080", "invalid", "-1"):
+    run({"PORT": port}, valid=False)
+print("Hosted configuration: disabled SMTP, complete TLS SMTP and 18 invalid configurations passed")

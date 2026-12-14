@@ -8,7 +8,10 @@ set -euo pipefail
 [[ "$QWERTY_MASTER_KEY" =~ ^[a-f0-9]{64}$ ]]
 [[ ${#MONGO_APP_PASSWORD} -ge 24 ]]
 port="${PORT:-8080}"
-[[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && ((port <= 65535))
+if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || ((port > 65535)); then
+  echo "Invalid application port" >&2
+  exit 1
+fi
 smtp_enabled=false
 smtp_fields=(QWERTY_SMTP_HOSTNAME QWERTY_SMTP_PORT QWERTY_SMTP_USERNAME QWERTY_SMTP_PASSWORD QWERTY_SMTP_FROM)
 configured=0
