@@ -79,4 +79,8 @@ if [[ "${QWERTY_PROVE_OWNER:-0}" == 1 ]]; then
   source staging/prove-theme.sh
   prove_qwerty_theme
 fi
+# Registration remains closed in the default disposable domain. Verify the real
+# HTTP route and persisted migration, not only a successful binary build.
+source staging/prove-registration-closed.sh
+prove_registration_closed
 echo "Real Emissary boot, transactional MongoDB and Qwerty asset loading passed"
