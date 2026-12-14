@@ -36,7 +36,11 @@ prove_registration_mail() {
   [[ "$status" =~ ^2[0-9][0-9]$ ]]
   docker exec "$mongo" mongosh --quiet qwerty-integration --eval 'const d=db.Domain.findOne({_id:ObjectId("000000000000000000000000")}); assert(d && d.registrationId==="register-simple","Native signup policy was not persisted"); assert(d.registrationData && d.registrationData.outboxTemplate==="qwerty-outbox","Native signup profile setting was not persisted"); assert(typeof d.registrationData.secret==="string" && d.registrationData.secret.length>0,"Native signup secret was not initialized")' >/dev/null
   echo "Native signup policy persisted"
-  python3 staging/registration-mail-proof.py check "$tmp"
+  python3 staging/registration-mail-proof.py begin "$tmp"
+  # Continue the same synthetic registration on a new native process; retain the
+  # exact domain identity, key, captured mail and database. No configuration writes.
+  restart_proof_backend
+  python3 staging/registration-mail-proof.py complete "$tmp"
   curl -fsS --max-time 20 "${auth[@]}" --data '' "$base/admin/domain/signup?registrationId=" -o "$tmp/registration-policy-closed"
   for i in {1..30}; do
     if [[ "$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "$base/register")" == 404 ]]; then break; fi
@@ -45,4 +49,8 @@ prove_registration_mail() {
   [[ "$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "$base/register")" == 404 ]]
   docker exec "$mongo" mongosh --quiet qwerty-integration --eval 'assert(!db.Domain.findOne({_id:ObjectId("000000000000000000000000")}).registrationId); assert(db.RegistrationConfirmation.countDocuments({})===1); assert(db.User.countDocuments({username:"registration_proof"})===1)' >/dev/null
   echo "Native registration policy closed after the synthetic onboarding journey"
+  restart_proof_backend
+  python3 staging/registration-mail-proof.py verify "$tmp"
+  [[ "$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "$base/register")" == 404 ]]
+  echo "Native account, receipt and closed registration policy persisted across process restarts"
 }

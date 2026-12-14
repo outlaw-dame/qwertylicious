@@ -60,20 +60,41 @@ if [[ "${QWERTY_PROVE_OWNER:-0}" == 1 ]]; then
     start_registration_mail_fixture
   fi
 fi
-EMISSARY_CONFIG="file://$tmp/config.json" "${RUNNER_TEMP}/emissary" >"$tmp/server.log" 2>&1 &
-pid=$!
 base=http://localhost:18080
-for i in {1..60}; do
-  if ! kill -0 "$pid" 2>/dev/null; then echo "Emissary exited during initialization"; exit 1; fi
-  if curl -fsS --max-time 2 "$base/nodeinfo/2.0" -o "$tmp/nodeinfo"; then break; fi
-  sleep 2
-done
-curl -fsS --max-time 10 "$base/nodeinfo/2.0" -o "$tmp/nodeinfo"
-python3 - "$tmp/nodeinfo" <<'PY'
+# Reuse precisely the same readiness checks for each process on the disposable database.
+start_proof_backend() {
+  EMISSARY_CONFIG="file://$tmp/config.json" "${RUNNER_TEMP}/emissary" >>"$tmp/server.log" 2>&1 &
+  pid=$!
+  for i in {1..60}; do
+    if ! kill -0 "$pid" 2>/dev/null; then echo "Emissary exited during initialization"; exit 1; fi
+    if curl -fsS --max-time 2 "$base/nodeinfo/2.0" -o "$tmp/nodeinfo"; then break; fi
+    sleep 2
+  done
+  curl -fsS --max-time 10 "$base/nodeinfo/2.0" -o "$tmp/nodeinfo"
+  python3 - "$tmp/nodeinfo" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1]))
 assert d["version"] == "2.0" and d["software"]["name"], d
 PY
+}
+
+restart_proof_backend() {
+  kill -0 "$pid"
+  kill -INT "$pid"
+  for i in {1..60}; do
+    if ! kill -0 "$pid" 2>/dev/null; then break; fi
+    sleep 0.25
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "Disposable native process did not stop within 15 seconds" >&2
+    return 1
+  fi
+  wait "$pid"
+  pid=""
+  start_proof_backend
+}
+
+start_proof_backend
 curl -fsS --max-time 10 "$base/.templates/qwerty-conversations/stylesheet" -o "$tmp/conversations.css"
 grep -q 'conv-item-snippet' "$tmp/conversations.css"
 curl -fsS --max-time 10 "$base/.themes/qwerty-theme/streams" -o "$tmp/streams.js"

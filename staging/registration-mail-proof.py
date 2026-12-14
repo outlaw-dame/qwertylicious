@@ -134,7 +134,40 @@ def db_assert(script):
     require(result.returncode == 0, "Unexpected disposable database state")
 
 
-def check(directory):
+def read_confirmation(directory):
+    message_file = directory / "welcome.eml"
+    message = BytesParser(policy=email.policy.default).parsebytes(message_file.read_bytes())
+    require([address.lower() for _, address in getaddresses(message.get_all("To", []))] == [RECIPIENT],
+            "Unexpected welcome recipient")
+    body = message.get_body(preferencelist=("html",))
+    require(body is not None, "Welcome email has no HTML body")
+    links = []
+    for href in FormHTML(body.get_content()).links:
+        url = urllib.parse.urlsplit(href)
+        if url.path == "/register/complete":
+            require(url.hostname == "localhost" and url.scheme in ("http", "https"), "Unexpected confirmation origin")
+            links.append(url)
+    require(len(links) == 1, "Expected exactly one welcome confirmation")
+    fields = urllib.parse.parse_qs(links[0].query, strict_parsing=True)
+    require(set(fields) == {"token"} and len(fields["token"]) == 1, "Invalid confirmation link")
+    token = fields["token"][0]
+    require(token.startswith("rc1."), "Expected current encrypted confirmation format")
+    return token
+
+
+def verify_pending(token):
+    path = "/register/complete?" + urllib.parse.urlencode({"token": token})
+    empty = 'assert(db.User.countDocuments({username:"registration_proof"})===0); assert(db.RegistrationConfirmation.countDocuments({})===0)'
+    db_assert(empty)
+    status, headers, _ = request("HEAD", path)
+    require(status == 200 and headers.get("Cache-Control") == "no-store", "Confirmation HEAD not read-only")
+    status, headers, page = request("GET", path)
+    require(status == 200 and headers.get("Cache-Control") == "no-store", "Confirmation page not served")
+    require(FormHTML(page).inputs.get("token") == token, "Confirmation form missing")
+    db_assert(empty)
+
+
+def begin(directory):
     for _ in range(60):
         status, _, page = request("GET", "/register")
         form = FormHTML(page)
@@ -164,37 +197,23 @@ def check(directory):
             break
         time.sleep(0.2)
     require(message_file.exists(), "Welcome email was not delivered to the fixture")
-    message = BytesParser(policy=email.policy.default).parsebytes(message_file.read_bytes())
-    require([address.lower() for _, address in getaddresses(message.get_all("To", []))] == [RECIPIENT],
-            "Unexpected welcome recipient")
-    body = message.get_body(preferencelist=("html",))
-    require(body is not None, "Welcome email has no HTML body")
-    links = []
-    for href in FormHTML(body.get_content()).links:
-        url = urllib.parse.urlsplit(href)
-        if url.path == "/register/complete":
-            require(url.hostname == "localhost" and url.scheme in ("http", "https"), "Unexpected confirmation origin")
-            links.append(url)
-    require(len(links) == 1, "Expected exactly one welcome confirmation")
-    fields = urllib.parse.parse_qs(links[0].query, strict_parsing=True)
-    require(set(fields) == {"token"} and len(fields["token"]) == 1, "Invalid confirmation link")
-    token = fields["token"][0]
-    require(token.startswith("rc1."), "Expected current encrypted confirmation format")
-    path = "/register/complete?" + urllib.parse.urlencode({"token": token})
-    empty = 'assert(db.User.countDocuments({username:"registration_proof"})===0); assert(db.RegistrationConfirmation.countDocuments({})===0)'
-    db_assert(empty)
-    status, headers, _ = request("HEAD", path)
-    require(status == 200 and headers.get("Cache-Control") == "no-store", "Confirmation HEAD not read-only")
-    status, headers, page = request("GET", path)
-    require(status == 200 and headers.get("Cache-Control") == "no-store", "Confirmation page not served")
-    require(FormHTML(page).inputs.get("token") == token, "Confirmation form missing")
-    db_assert(empty)
-    status, headers, _ = request("POST", "/register/complete", {
-        "token": token, "password": password, "password2": password,
-    })
-    require(status == 303 and headers.get("Location") == "/signin", "Confirmation did not commit and redirect")
-    require(not headers.get_all("Set-Cookie"), "Unexpected pre-signin session")
+    verify_pending(read_confirmation(directory))
+    print("Native welcome email and read-only confirmation passed before restart")
+
+
+def fixture_password(directory):
+    # The synthetic credential file is mode 0600 in the private fixture directory.
+    # Reuse the exact password already included in cleanup's diagnostic redaction.
+    values = (directory / "registration-redactions").read_text().splitlines()
+    require(len(values) == 2 and len(values[1]) == 48, "Missing synthetic fixture credential")
+    return values[1]
+
+
+def assert_member_state():
     db_assert('const u=db.User.findOne({username:"registration_proof"}); assert(u && u.isOwner !== true && u.outboxTemplate==="qwerty-outbox"); assert(db.User.countDocuments({username:"registration_proof"})===1); assert(db.RegistrationConfirmation.countDocuments({})===1); const labels=db.Stream.find({parentId:u._id,templateId:"qwerty-collection"},{label:1,_id:0}).toArray().map(x=>x.label).sort(); assert(JSON.stringify(labels)===JSON.stringify(["About","Articles","Notes"]))')
+
+
+def sign_in(password):
     status, headers, _ = request("POST", "/signin?next=/@me/conversations", {
         "username": USERNAME, "password": password,
     }, hx=True)
@@ -206,7 +225,26 @@ def check(directory):
     cookie = "; ".join(f"{key}={value.value}" for key, value in jar.items())
     status, _, _ = request("GET", "/@me/conversations", cookie=cookie)
     require(status == 200, "Native authenticated conversations page unavailable")
-    print("Native welcome email, read-only confirmation, committed signup, Qwerty collections and member signin passed")
+
+
+def complete(directory):
+    token = read_confirmation(directory)
+    password = fixture_password(directory)
+    verify_pending(token)
+    status, headers, _ = request("POST", "/register/complete", {
+        "token": token, "password": password, "password2": password,
+    })
+    require(status == 303 and headers.get("Location") == "/signin", "Confirmation did not commit and redirect")
+    require(not headers.get_all("Set-Cookie"), "Unexpected pre-signin session")
+    assert_member_state()
+    sign_in(password)
+    print("Native confirmation, committed signup, Qwerty collections and member signin passed after restart")
+
+
+def verify(directory):
+    assert_member_state()
+    sign_in(fixture_password(directory))
+    print("Native member signin and committed registration state survived second restart")
 
 
 def main():
@@ -221,8 +259,12 @@ def main():
     os.umask(0o077)
     if sys.argv[1] == "serve":
         serve(directory)
-    elif sys.argv[1] == "check":
-        check(directory)
+    elif sys.argv[1] == "begin":
+        begin(directory)
+    elif sys.argv[1] == "complete":
+        complete(directory)
+    elif sys.argv[1] == "verify":
+        verify(directory)
     else:
         raise AssertionError("Unknown fixture mode")
 
