@@ -4,6 +4,7 @@ root="$(pwd)"
 tmp="$(mktemp -d)"
 mongo="qwerty-integration-mongo"
 pid=""
+smtp_pid=""
 cleanup() {
   rc=$?
   trap - EXIT
@@ -11,6 +12,7 @@ cleanup() {
     python3 staging/redact-proof.py "$tmp" || true
   fi
   if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
+  if [[ -n "$smtp_pid" ]]; then kill "$smtp_pid" 2>/dev/null || true; wait "$smtp_pid" 2>/dev/null || true; fi
   docker rm -f "$mongo" >/dev/null 2>&1 || true
   rm -rf "$tmp"
   exit "$rc"
@@ -53,6 +55,10 @@ PY
 if [[ "${QWERTY_PROVE_OWNER:-0}" == 1 ]]; then
   source staging/prove-owner.sh
   prove_private_owner
+  if [[ "${QWERTY_PROVE_REGISTRATION:-0}" == 1 ]]; then
+    source staging/prove-registration-mail.sh
+    start_registration_mail_fixture
+  fi
 fi
 EMISSARY_CONFIG="file://$tmp/config.json" "${RUNNER_TEMP}/emissary" >"$tmp/server.log" 2>&1 &
 pid=$!
@@ -83,4 +89,8 @@ fi
 # HTTP route and persisted migration, not only a successful binary build.
 source staging/prove-registration-closed.sh
 prove_registration_closed
+if [[ "${QWERTY_PROVE_REGISTRATION:-0}" == 1 ]]; then
+  [[ "${QWERTY_PROVE_OWNER:-0}" == 1 ]]
+  prove_registration_mail
+fi
 echo "Real Emissary boot, transactional MongoDB and Qwerty asset loading passed"
