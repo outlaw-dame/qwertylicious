@@ -105,7 +105,8 @@ class FormHTML(HTMLParser):
 
 def request(method, path, fields=None, cookie=None, hx=False):
     require(path.startswith("/") and not path.startswith("//"), "Nonlocal HTTP path")
-    headers = {"Host": "localhost:18080"}
+    # Identify this disposable client accurately, as the native HTTP policy requires.
+    headers = {"Host": "localhost:18080", "User-Agent": "Qwerty-Native-Acceptance/1.0"}
     if cookie:
         headers["Cookie"] = cookie
     if hx:
@@ -139,6 +140,9 @@ def check(directory):
         form = FormHTML(page)
         if status == 200 and {"displayName", "username", "emailAddress"} <= set(form.inputs):
             break
+        # Only an expected closed-policy transition is retryable. Do not keep
+        # requesting after an authorization or other unexpected refusal.
+        require(status in (200, 404), f"Unexpected signup HTTP status {status}")
         time.sleep(0.25)
     else:
         # Fixed structural evidence only; never emit a response body or credentials.
