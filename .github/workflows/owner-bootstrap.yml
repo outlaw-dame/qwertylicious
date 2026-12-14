@@ -4,6 +4,9 @@ on:
     paths:
       - 'staging/prove-owner.sh'
       - 'staging/prove-theme.sh'
+      - 'staging/prove-registration-mail.sh'
+      - 'staging/registration-mail-proof.py'
+      - 'staging/redact-proof.py'
       - 'qwerty-*/**'
       - 'staging/prove.sh'
       - '.github/workflows/owner-bootstrap.yml'
@@ -40,4 +43,5 @@ jobs:
       - name: Verify private setup, owner login and Qwerty account initialization
         env:
           QWERTY_PROVE_OWNER: '1'
+          QWERTY_PROVE_REGISTRATION: '1'
         run: bash staging/prove.sh

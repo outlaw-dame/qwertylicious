@@ -4,6 +4,7 @@ root="$(pwd)"
 tmp="$(mktemp -d)"
 mongo="qwerty-integration-mongo"
 pid=""
+smtp_pid=""
 cleanup() {
   rc=$?
   trap - EXIT
@@ -11,6 +12,7 @@ cleanup() {
     python3 staging/redact-proof.py "$tmp" || true
   fi
   if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
+  if [[ -n "$smtp_pid" ]]; then kill "$smtp_pid" 2>/dev/null || true; wait "$smtp_pid" 2>/dev/null || true; fi
   docker rm -f "$mongo" >/dev/null 2>&1 || true
   rm -rf "$tmp"
   exit "$rc"
@@ -53,21 +55,46 @@ PY
 if [[ "${QWERTY_PROVE_OWNER:-0}" == 1 ]]; then
   source staging/prove-owner.sh
   prove_private_owner
+  if [[ "${QWERTY_PROVE_REGISTRATION:-0}" == 1 ]]; then
+    source staging/prove-registration-mail.sh
+    start_registration_mail_fixture
+  fi
 fi
-EMISSARY_CONFIG="file://$tmp/config.json" "${RUNNER_TEMP}/emissary" >"$tmp/server.log" 2>&1 &
-pid=$!
 base=http://localhost:18080
-for i in {1..60}; do
-  if ! kill -0 "$pid" 2>/dev/null; then echo "Emissary exited during initialization"; exit 1; fi
-  if curl -fsS --max-time 2 "$base/nodeinfo/2.0" -o "$tmp/nodeinfo"; then break; fi
-  sleep 2
-done
-curl -fsS --max-time 10 "$base/nodeinfo/2.0" -o "$tmp/nodeinfo"
-python3 - "$tmp/nodeinfo" <<'PY'
+# Reuse precisely the same readiness checks for each process on the disposable database.
+start_proof_backend() {
+  EMISSARY_CONFIG="file://$tmp/config.json" "${RUNNER_TEMP}/emissary" >>"$tmp/server.log" 2>&1 &
+  pid=$!
+  for i in {1..60}; do
+    if ! kill -0 "$pid" 2>/dev/null; then echo "Emissary exited during initialization"; exit 1; fi
+    if curl -fsS --max-time 2 "$base/nodeinfo/2.0" -o "$tmp/nodeinfo"; then break; fi
+    sleep 2
+  done
+  curl -fsS --max-time 10 "$base/nodeinfo/2.0" -o "$tmp/nodeinfo"
+  python3 - "$tmp/nodeinfo" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1]))
 assert d["version"] == "2.0" and d["software"]["name"], d
 PY
+}
+
+restart_proof_backend() {
+  kill -0 "$pid"
+  kill -INT "$pid"
+  for i in {1..60}; do
+    if ! kill -0 "$pid" 2>/dev/null; then break; fi
+    sleep 0.25
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "Disposable native process did not stop within 15 seconds" >&2
+    return 1
+  fi
+  wait "$pid"
+  pid=""
+  start_proof_backend
+}
+
+start_proof_backend
 curl -fsS --max-time 10 "$base/.templates/qwerty-conversations/stylesheet" -o "$tmp/conversations.css"
 grep -q 'conv-item-snippet' "$tmp/conversations.css"
 curl -fsS --max-time 10 "$base/.themes/qwerty-theme/streams" -o "$tmp/streams.js"
@@ -83,4 +110,8 @@ fi
 # HTTP route and persisted migration, not only a successful binary build.
 source staging/prove-registration-closed.sh
 prove_registration_closed
+if [[ "${QWERTY_PROVE_REGISTRATION:-0}" == 1 ]]; then
+  [[ "${QWERTY_PROVE_OWNER:-0}" == 1 ]]
+  prove_registration_mail
+fi
 echo "Real Emissary boot, transactional MongoDB and Qwerty asset loading passed"
