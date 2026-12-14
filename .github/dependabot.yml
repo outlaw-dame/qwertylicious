@@ -1,0 +1,20 @@
+# Keeps the pinned GitHub Actions and the test tooling current.  Actions are pinned by commit SHA with the
+# version in a trailing comment, and Dependabot updates both together.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: "npm"
+    directory: "/tests/playwright"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      playwright:
+        patterns: ["*"]
