@@ -27,7 +27,15 @@ PY
 
 prove_registration_mail() {
   local auth=(-b "$tmp/cookies" -H 'HX-Request: true' -H "Origin: $base")
-  curl -fsS --max-time 20 "${auth[@]}" --data 'title=Proof+signup&confirmation=Check+your+email&outboxTemplate=qwerty-outbox' "$base/admin/domain/signup?registrationId=register-simple" -o "$tmp/registration-policy"
+  # Inspect the native settings form first, then require a persisted policy change.
+  curl -fsS --max-time 20 "${auth[@]}" "$base/admin/domain/signup?registrationId=register-simple" -o "$tmp/registration-settings"
+  grep -q 'registrationId=register-simple' "$tmp/registration-settings"
+  local status
+  status="$(curl -sS --max-time 20 "${auth[@]}" --data 'title=Proof+signup&confirmation=Check+your+email&outboxTemplate=qwerty-outbox' "$base/admin/domain/signup?registrationId=register-simple" -o "$tmp/registration-policy" -w '%{http_code}')"
+  echo "Native registration settings submission HTTP $status"
+  [[ "$status" =~ ^2[0-9][0-9]$ ]]
+  docker exec "$mongo" mongosh --quiet qwerty-integration --eval 'const d=db.Domain.findOne({_id:ObjectId("000000000000000000000000")}); assert(d && d.registrationId==="register-simple","Native signup policy was not persisted"); assert(d.registrationData && d.registrationData.outboxTemplate==="qwerty-outbox","Native signup profile setting was not persisted"); assert(typeof d.registrationData.secret==="string" && d.registrationData.secret.length>0,"Native signup secret was not initialized")' >/dev/null
+  echo "Native signup policy persisted"
   python3 staging/registration-mail-proof.py check "$tmp"
   curl -fsS --max-time 20 "${auth[@]}" --data '' "$base/admin/domain/signup?registrationId=" -o "$tmp/registration-policy-closed"
   for i in {1..30}; do

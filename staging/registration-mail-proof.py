@@ -134,13 +134,15 @@ def db_assert(script):
 
 
 def check(directory):
-    for _ in range(30):
+    for _ in range(60):
         status, _, page = request("GET", "/register")
-        if status == 200 and "Register Now" in page:
+        form = FormHTML(page)
+        if status == 200 and {"displayName", "username", "emailAddress"} <= set(form.inputs):
             break
-        time.sleep(0.2)
+        time.sleep(0.25)
     else:
-        raise AssertionError("Native signup did not open")
+        # Fixed structural evidence only; never emit a response body or credentials.
+        raise AssertionError(f"Native signup did not open (HTTP {status}, expected fields present: {len({'displayName', 'username', 'emailAddress'} & set(form.inputs))}/3)")
     status, _, page = request("GET", "/register/secret")
     require(status == 200, "Native signup form fields unavailable")
     secret = FormHTML(page).inputs.get("secret")
