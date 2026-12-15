@@ -1,5 +1,5 @@
-<!-- qwerty-outbox/settings-recommends-list.html as Emissary renders it for an owner with three rows: two shown (one shared with
-     other servers, one still waiting for consent), and one that opted out of being recommended, which only the owner sees. Then
+<!-- qwerty-outbox/settings-recommends-list.html as Emissary renders it for an owner with four rows: three shown (one shared with
+     other servers, one still waiting for consent, one a local member who is not read into saved Collections), and one that opted out of being recommended, which only the owner sees. Then
      settings-featured-in.html with two Collections on other servers. Keep both in step with the templates. -->
 <div class="card border padding">
 <div id="recommends-list">
@@ -64,6 +64,31 @@
 					<td class="align-right" style="width:1px; white-space:nowrap;">
 						<form hx-post="/@me/recommends-delete" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" hx-confirm="Take Field Notes off your list?">
 							<input type="hidden" name="recommendationId" value="r-theo">
+							<button type="submit" class="text-sm">Remove</button>
+						</form>
+					</td>
+				</tr>
+				<tr class="draggable" data-row="ida">
+					<td class="drag-handle" style="width:1px;">
+						<input type="hidden" class="recommends-key" name="recommendationId" value="r-ida">
+						<i class="bi bi-grip-vertical"></i>
+					</td>
+					<td>
+						<div class="flex-row flex-align-center">
+							<span class="recommends-avatar recommends-avatar-sm"></span>
+							<a href="https://example.social/users/ida" class="bold">Quiet Press</a>
+						</div>
+						<div class="recommends-consent text-sm" data-consent="not-read"><span aria-hidden="true"><i class="bi bi-info-circle"></i></span> This account is not included in search engines, so its posts are not read into saved Collections. It is still on your list.</div>
+						<form hx-post="/@me/recommends-update" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" class="margin-top-xs">
+							<input type="hidden" name="recommendationId" value="r-ida">
+							<label for="recommends-note-r-ida" class="text-sm text-gray">Your note</label>
+							<textarea id="recommends-note-r-ida" name="note" rows="2" maxlength="500"></textarea>
+							<button type="submit" class="text-sm">Save note</button>
+						</form>
+					</td>
+					<td class="align-right" style="width:1px; white-space:nowrap;">
+						<form hx-post="/@me/recommends-delete" hx-target="#recommends-list" hx-swap="outerHTML" hx-push-url="false" hx-confirm="Take Quiet Press off your list?">
+							<input type="hidden" name="recommendationId" value="r-ida">
 							<button type="submit" class="text-sm">Remove</button>
 						</form>
 					</td>
