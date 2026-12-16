@@ -17,6 +17,8 @@ cleanup() {
   exit "$rc"
 }
 trap cleanup EXIT
+# Verify the real configuration generator before building containers.
+python3 staging/prove-app-config.py
 # Qualify the database before spending resources building the application.
 "${dc[@]}" up -d --build --wait --wait-timeout 240 mongo
 echo "Authenticated database startup passed"
