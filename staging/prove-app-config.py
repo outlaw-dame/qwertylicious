@@ -34,6 +34,14 @@ def run(overrides, valid=True):
 
 
 default = run({})
+assert default["domains"][0]["label"] == "Qwerty Staging"
+assert run({"QWERTY_LABEL": ""})["domains"][0]["label"] == "Qwerty Staging"
+for label in (" ", "x" * 65, "test\nBcc: other", "site@example.invalid"):
+    run({"QWERTY_LABEL": label}, valid=False)
+site = run(SMTP | {"QWERTY_LABEL": "Qwerty."})["domains"][0]
+assert site["label"] == site["owner"]["displayName"] == "Qwerty."
+assert site["databaseName"] == "qwerty-staging"
+assert site["createOwner"] is False
 assert default["domains"][0]["owner"] == {}
 assert "smtp" not in default["domains"][0]
 assert default["domains"][0]["createOwner"] is False
@@ -63,4 +71,4 @@ for key, value in [
 assert run({"PORT": "18080"})["httpPort"] == 18080
 for port in ("0", "65536", "08080", "invalid", "-1"):
     run({"PORT": port}, valid=False)
-print("Hosted configuration: disabled SMTP, complete TLS SMTP and 18 invalid configurations passed")
+print("Hosted configuration: disabled SMTP, complete TLS SMTP and invalid configurations passed")

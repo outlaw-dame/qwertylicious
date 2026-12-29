@@ -931,7 +931,7 @@ const streamStates = new Map()
 
 // newStreamState is a stream with nothing in it
 function newStreamState() {
-	return { seq: 0, entries: [], retain: 0, legacy: false, deny: false, failReads: 0, redirect: false, lifetime: 55000, live: new Set(), legacyLive: new Set(), badge: 0, unread: 2, redraws: 0, reads: [] }
+	return { seq: 0, entries: [], retain: 0, legacy: false, refuseLegacy: 0, legacyOpens: 0, deny: false, failReads: 0, redirect: false, lifetime: 55000, live: new Set(), legacyLive: new Set(), badge: 0, unread: 2, redraws: 0, reads: [] }
 }
 
 // streamState returns the test's stream, made on first use
@@ -1057,6 +1057,8 @@ function streamRoute(request, response, path, query) {
 	if (path == "/streams/config") {
 		const state = streamState(query.get("id"))
 		if (query.has("legacy")) state.legacy = query.get("legacy") == "1"
+		// ?refuselegacy=N answers the next N opens of the older route with a 429 and Retry-After: 15, as Emissary does
+		if (query.has("refuselegacy")) state.refuseLegacy = Number(query.get("refuselegacy"))
 		if (query.has("deny")) state.deny = query.get("deny") == "1"
 		if (query.has("retain")) state.retain = Number(query.get("retain"))
 		if (query.has("lifetime")) state.lifetime = Number(query.get("lifetime"))
@@ -1073,7 +1075,7 @@ function streamRoute(request, response, path, query) {
 	if (path == "/streams/stats") {
 		const state = streamState(query.get("id"))
 		response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
-		response.end(JSON.stringify({ badge: state.badge, unread: state.unread, redraws: state.redraws, reads: state.reads, live: state.live.size, legacyLive: state.legacyLive.size, seq: state.seq }))
+		response.end(JSON.stringify({ badge: state.badge, unread: state.unread, redraws: state.redraws, reads: state.reads, live: state.live.size, legacyLive: state.legacyLive.size, legacyOpens: state.legacyOpens, seq: state.seq }))
 		return true
 	}
 
@@ -1114,6 +1116,12 @@ function streamRoute(request, response, path, query) {
 
 // serveLegacyStream is the older Emissary's plain SSE route: one "data:" nudge per append
 function serveLegacyStream(state, request, response) {
+	state.legacyOpens++
+	if (state.refuseLegacy > 0) {
+		state.refuseLegacy--
+		response.writeHead(429, { "Retry-After": "15", "Cache-Control": "no-store" })
+		return response.end()
+	}
 	response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" })
 	response.write(": open\n\n")
 	state.legacyLive.add(response)
