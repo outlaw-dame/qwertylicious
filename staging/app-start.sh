@@ -6,6 +6,8 @@ set -euo pipefail
 [[ "$QWERTY_DOMAIN_ID" =~ ^[a-f0-9]{24}$ ]]
 [[ "$QWERTY_MASTER_KEY" =~ ^[a-f0-9]{64}$ ]]
 [[ ${#MONGO_APP_PASSWORD} -ge 24 ]]
+# The name shown for the site in the server's own setup pages. Staging keeps its old name when this is not set.
+[[ "${QWERTY_LABEL:-Qwerty Staging}" =~ ^[A-Za-z0-9\ ._-]{1,64}$ ]]
 mode="${QWERTY_START_MODE:-serve}"
 [[ "$mode" == serve || "$mode" == setup ]] || { echo "Invalid QWERTY_START_MODE" >&2; exit 1; }
 port="${PORT:-8080}"
@@ -18,7 +20,7 @@ umask 077
 # jq reads secrets from its environment, not from command arguments.
 jq -n --argjson port "$port" '
   ("mongodb://qwerty:" + (env.MONGO_APP_PASSWORD|@uri) + "@" + env.MONGO_MEMBER_HOST + "/?authSource=admin&replicaSet=rs0") as $uri |
-  {domains:[{domainId:env.QWERTY_DOMAIN_ID,label:"Qwerty Staging",hostname:env.QWERTY_HOSTNAME,connectString:$uri,databaseName:"qwerty-staging",createOwner:false,owner:{},masterKey:env.QWERTY_MASTER_KEY}],
+  {domains:[{domainId:env.QWERTY_DOMAIN_ID,label:(env.QWERTY_LABEL // "Qwerty Staging"),hostname:env.QWERTY_HOSTNAME,connectString:$uri,databaseName:"qwerty-staging",createOwner:false,owner:{},masterKey:env.QWERTY_MASTER_KEY}],
   templates:[{adapter:"EMBED",location:"templates"},{adapter:"FILE",location:"/opt/qwerty-packages"}],emails:[{adapter:"EMBED",location:"emails"}],
   attachmentOriginals:{adapter:"FILE",location:"/data/originals"},attachmentCache:{adapter:"FILE",location:"/data/cache"},exportCache:{adapter:"FILE",location:"/data/exports"},certificates:{adapter:"FILE",location:"/data/certificates"},
   activityPubCache:{connectString:$uri,database:"activitystream"},httpPort:$port,httpsPort:0,hotReloadTemplates:false,debugLevel:"Info",allowPrivateIPs:false,trustForwardedHost:false,clientIpStrategy:"REMOTE-ADDR",loggers:[{type:"console"}]}
