@@ -8,6 +8,18 @@ set -euo pipefail
 [[ ${#MONGO_APP_PASSWORD} -ge 24 ]]
 # The name shown for the site in the server's own setup pages. Staging keeps its old name when this is not set.
 [[ "${QWERTY_LABEL:-Qwerty Staging}" =~ ^[A-Za-z0-9\ ._-]{1,64}$ ]]
+# Outgoing mail (password resets, invitations). Optional: with no QWERTY_SMTP_HOST the server runs without mail. Part of a
+# configuration is an error, so a missing value stops the deploy instead of failing at the first password reset.
+# Always implicit TLS: Emissary's other setting sends the password unencrypted.
+if [[ -n "${QWERTY_SMTP_HOST:-}" ]]; then
+  : "${QWERTY_SMTP_USERNAME:?}" "${QWERTY_SMTP_PASSWORD:?}" "${QWERTY_MAIL_FROM:?}"
+  [[ "$QWERTY_SMTP_HOST" =~ ^[a-zA-Z0-9.-]{1,255}$ ]] || { echo "Invalid QWERTY_SMTP_HOST" >&2; exit 1; }
+  [[ "${QWERTY_SMTP_PORT:-465}" =~ ^[0-9]{1,5}$ ]] && ((10#${QWERTY_SMTP_PORT:-465} > 0 && 10#${QWERTY_SMTP_PORT:-465} <= 65535)) || { echo "Invalid QWERTY_SMTP_PORT" >&2; exit 1; }
+  [[ "$QWERTY_MAIL_FROM" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$ ]] || { echo "Invalid QWERTY_MAIL_FROM: use a plain address" >&2; exit 1; }
+  [[ ${#QWERTY_SMTP_USERNAME} -le 255 && ${#QWERTY_SMTP_PASSWORD} -le 255 ]] || { echo "QWERTY_SMTP_USERNAME or QWERTY_SMTP_PASSWORD is too long" >&2; exit 1; }
+elif [[ -n "${QWERTY_SMTP_PORT:-}${QWERTY_SMTP_USERNAME:-}${QWERTY_SMTP_PASSWORD:-}${QWERTY_MAIL_FROM:-}" ]]; then
+  echo "Mail settings are set without QWERTY_SMTP_HOST" >&2; exit 1
+fi
 mode="${QWERTY_START_MODE:-serve}"
 [[ "$mode" == serve || "$mode" == setup ]] || { echo "Invalid QWERTY_START_MODE" >&2; exit 1; }
 port="${PORT:-8080}"
@@ -20,13 +32,17 @@ umask 077
 # jq reads secrets from its environment, not from command arguments.
 jq -n --argjson port "$port" '
   ("mongodb://qwerty:" + (env.MONGO_APP_PASSWORD|@uri) + "@" + env.MONGO_MEMBER_HOST + "/?authSource=admin&replicaSet=rs0") as $uri |
-  {domains:[{domainId:env.QWERTY_DOMAIN_ID,label:(env.QWERTY_LABEL // "Qwerty Staging"),hostname:env.QWERTY_HOSTNAME,connectString:$uri,databaseName:"qwerty-staging",createOwner:false,owner:{},masterKey:env.QWERTY_MASTER_KEY}],
+  {domains:[{domainId:env.QWERTY_DOMAIN_ID,label:(env.QWERTY_LABEL // "Qwerty Staging"),hostname:env.QWERTY_HOSTNAME,connectString:$uri,databaseName:"qwerty-staging",createOwner:false,owner:{},masterKey:env.QWERTY_MASTER_KEY}
+    + (if (env.QWERTY_SMTP_HOST // "") == "" then {} else {
+        smtp:{hostname:env.QWERTY_SMTP_HOST,port:((env.QWERTY_SMTP_PORT // "") | if . == "" then 465 else tonumber end),username:env.QWERTY_SMTP_USERNAME,password:env.QWERTY_SMTP_PASSWORD,tls:true},
+        owner:{displayName:(env.QWERTY_LABEL // "Qwerty Staging"),emailAddress:env.QWERTY_MAIL_FROM}
+      } end)],
   templates:[{adapter:"EMBED",location:"templates"},{adapter:"FILE",location:"/opt/qwerty-packages"}],emails:[{adapter:"EMBED",location:"emails"}],
   attachmentOriginals:{adapter:"FILE",location:"/data/originals"},attachmentCache:{adapter:"FILE",location:"/data/cache"},exportCache:{adapter:"FILE",location:"/data/exports"},certificates:{adapter:"FILE",location:"/data/certificates"},
   activityPubCache:{connectString:$uri,database:"activitystream"},httpPort:$port,httpsPort:0,hotReloadTemplates:false,debugLevel:"Info",allowPrivateIPs:false,trustForwardedHost:false,clientIpStrategy:"REMOTE-ADDR",loggers:[{type:"console"}]}
 ' > /run/qwerty/config.json
 chown emissary:emissary /run/qwerty/config.json
-unset MONGO_APP_PASSWORD QWERTY_MASTER_KEY
+unset MONGO_APP_PASSWORD QWERTY_MASTER_KEY QWERTY_SMTP_PASSWORD
 export EMISSARY_CONFIG=file:///run/qwerty/config.json
 # Setup-only is a deliberate maintenance deployment, never a public service.
 # The merged Emissary binary binds this listener to IPv4 loopback.

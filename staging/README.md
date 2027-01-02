@@ -35,3 +35,13 @@ The opt-in owner workflow runs a loopback-only SMTP capture using the Python sta
 
 ### Production on Railway
 The same two images run production. Set `QWERTY_LABEL` to the site name (letters, digits, spaces, `.`, `_`, `-`; staging keeps "Qwerty Staging" when it is unset) and `QWERTY_HOSTNAME` to the permanent public hostname, which is the federation identity and cannot change later. The database is still named `qwerty-staging` inside MongoDB: the name is internal, and the scoped database account is tied to it.
+
+### Outgoing mail
+Password resets and invitations are emails, so without mail an account made on the admin People page has no way to get a password. Set these on the app service to turn mail on, then redeploy:
+
+- `QWERTY_SMTP_HOST`: the mail provider's SMTP host.
+- `QWERTY_SMTP_PORT`: optional, 465 when unset. It must be an implicit TLS port (465, or 2465 at some providers), not a STARTTLS one such as 587. Emissary's only other mode sends the password unencrypted, so the start script never uses it.
+- `QWERTY_SMTP_USERNAME` and `QWERTY_SMTP_PASSWORD`: from the provider. Enter the password in the Railway dashboard, sealed, and never in a chat or a commit.
+- `QWERTY_MAIL_FROM`: a plain address on a domain the provider has verified, for example `no-reply@qwertysns.com`. The sender name is `QWERTY_LABEL`.
+
+Setting only some of them stops the deploy. Railway allows outgoing SMTP on the Pro plan and above only.
