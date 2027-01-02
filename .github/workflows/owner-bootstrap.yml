@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: outlaw-dame/emissary
-          ref: ab4ba7302258a1ba60f4885730ac644de2eb67f1
+          ref: 6d27584c99b6e26715334a29b9dc9fde87c0616f
           path: emissary
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
