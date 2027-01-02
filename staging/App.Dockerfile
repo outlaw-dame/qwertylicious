@@ -2,7 +2,7 @@ FROM golang:1.27.5-bookworm AS build
 ENV GOTOOLCHAIN=local
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-RUN git init -q && git fetch -q --depth=1 https://github.com/outlaw-dame/emissary.git ab4ba7302258a1ba60f4885730ac644de2eb67f1 && git checkout -q --detach FETCH_HEAD
+RUN git init -q && git fetch -q --depth=1 https://github.com/outlaw-dame/emissary.git 7a8c15edfb53080821a4c4e04534e59ca040e573 && git checkout -q --detach FETCH_HEAD
 RUN go mod download && go mod verify && CGO_ENABLED=0 go build -mod=readonly -trimpath -o /out/emissary server.go \
     && go version -m /out/emissary \
     && test "$(go version -m /out/emissary | awk 'NR == 1 {print $2}')" = "go$(awk '$1 == "go" {print $2; exit}' go.mod)" \
