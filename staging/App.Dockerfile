@@ -16,6 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=build /out/emissary /usr/local/bin/emissary
 COPY --from=packages /out/packages/ /opt/qwerty-packages/
 COPY staging/app-start.sh /usr/local/bin/qwerty-start
+COPY staging/app-config.sh /usr/local/bin/qwerty-config
 COPY staging/app-health.sh /usr/local/bin/qwerty-health
 COPY staging/owner-bootstrap.sh /usr/local/bin/qwerty-owner-bootstrap
 STOPSIGNAL SIGINT
