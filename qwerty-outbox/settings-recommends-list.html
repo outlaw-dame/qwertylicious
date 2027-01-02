@@ -63,6 +63,10 @@
 										</form>
 									</div>
 								{{- else -}}
+									{{- if .IsNotRead -}}
+										<!-- RULE: only the owner is told, and only for a listed local member who is off search engines; the row stays on the list, its posts are just not read into saved Collections -->
+										<div class="recommends-consent text-sm" data-consent="not-read"><span aria-hidden="true">{{icon "info"}}</span> {{.NotReadReason}}</div>
+									{{- end -}}
 									{{- if .IsUnverified -}}
 										<!-- RULE: a remote account is shown to others only once its server has been read, so its opt-outs are known -->
 										<div class="recommends-consent text-sm" data-consent="unverified"><span aria-hidden="true">{{icon "clock"}}</span> Checking their account. Others see them here once it’s read</div>

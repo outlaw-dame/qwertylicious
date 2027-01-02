@@ -35,7 +35,7 @@ test.describe("recommends settings", () => {
 
 		const [sort] = await posts(page)
 		expect(sort.action).toBe("sort")
-		expect(sort.posted).toEqual({ recommendationId: ["r-marco", "r-noor", "r-theo"] })
+		expect(sort.posted).toEqual({ recommendationId: ["r-marco", "r-noor", "r-theo", "r-ida"] })
 	})
 
 	test("a row's note posts that row's id and note, and nothing of the other rows", async ({ page }) => {
@@ -66,6 +66,18 @@ test.describe("recommends settings", () => {
 		await expect(page.locator("[data-row=theo] .recommends-consent")).toHaveAttribute("data-consent", "pending")
 		await expect(page.locator("[data-row=theo] .recommends-consent")).toContainText("Shown here meanwhile")
 		await expect(page.locator("[data-row=marco] .recommends-consent")).toHaveCount(0)
+	})
+
+	test("only a listed member who is off search engines carries the not-read notice", async ({ page }) => {
+		const notice = page.locator("[data-row=ida] .recommends-consent")
+		await expect(notice).toHaveAttribute("data-consent", "not-read")
+		await expect(notice).toContainText("not read into saved Collections")
+		await expect(notice).toContainText("It is still on your list.")
+		// The row stays a normal one: it can still be edited and removed
+		await expect(page.locator("[data-row=ida]").getByRole("button", { name: "Save note" })).toBeVisible()
+		for (const row of ["noor", "theo", "marco"]) {
+			await expect(page.locator(`[data-row=${row}]`).getByText("not read into saved Collections")).toHaveCount(0)
+		}
 	})
 
 	test("Remove me from a Collection on another server posts only that agreement's id, after a confirm", async ({ page }) => {

@@ -26,6 +26,7 @@
 	var storagePrefix = "qwerty-stream:"
 	var minimumDelay = 1000 // first retry after a failure
 	var maximumDelay = 30000 // retries back off to this
+	var fallbackMinimumDelay = 15000 // the fallback's first retry: Emissary refuses a stream with Retry-After: 15
 
 	// connections, keyed by stream URL
 	var connections = {}
@@ -112,6 +113,7 @@
 	// start checks that the stream exists, then opens it. A 404 means an older Emissary: use the fallback.
 	function start(connection) {
 		if (connection.stopped) return
+		connection.backoff = false
 
 		var offset = loadOffset(connection)
 
@@ -223,19 +225,36 @@
 		}
 	}
 
-	// fallback relays an older server's plain SSE nudges as the same window event
+	// fallback relays an older server's plain SSE nudges as the same window event. Only one source exists per
+	// connection at a time.
 	function fallback(connection) {
-		if (connection.stopped || !connection.fallbackURL) return
-		connection.fallback = new EventSource(connection.fallbackURL, { withCredentials: true })
+		if (connection.stopped || !connection.fallbackURL || connection.fallback) return
+		var source = new EventSource(connection.fallbackURL, { withCredentials: true })
+		connection.fallback = source
 		// The browser reconnects a dropped EventSource itself and has no offset to replay, so a page that asked for
 		// a catch-up gets one on every open: whatever happened while the connection was down is refreshed.
-		connection.fallback.onopen = function () {
+		source.onopen = function () {
+			connection.failures = 0
 			if (!connection.catchup) return
 			connection.caughtUp = true
 			fire(connection, [])
 		}
-		connection.fallback.onmessage = function () {
+		source.onmessage = function () {
+			connection.failures = 0
 			fire(connection, [])
+		}
+		// A dropped connection leaves the source CONNECTING and the browser retries it. A refusal (the 429 Emissary
+		// answers with, a 403, a redirect) leaves it CLOSED for good, and the status is not readable here, so the
+		// source is reopened after a backoff. The retry goes through start(), whose read does see a 401, 403 or
+		// redirect and stops for good, and a 404 brings it back to this function.
+		source.onerror = function () {
+			if (source.readyState != EventSource.CLOSED) return
+			source.close()
+			if (connection.fallback === source) connection.fallback = null
+			if (connection.stopped) return
+			var delay = Math.min(maximumDelay, fallbackMinimumDelay * Math.pow(2, connection.failures++))
+			connection.backoff = true
+			schedule(connection, delay * (1 + Math.random() / 4), start)
 		}
 	}
 
@@ -280,6 +299,7 @@
 				timer: null,
 				source: null,
 				waiting: false,
+				backoff: false,
 			}
 
 			connections[url] = connection
@@ -304,7 +324,7 @@
 		for (var url in connections) {
 			var connection = connections[url]
 			if (connection.stopped) continue
-			if (connection.waiting || (!connection.source && !connection.fallback)) {
+			if (connection.waiting || (!connection.source && !connection.fallback && !connection.backoff)) {
 				clearTimeout(connection.timer)
 				start(connection)
 			}
